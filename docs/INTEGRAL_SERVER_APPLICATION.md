@@ -1,11 +1,17 @@
 # INTEGRAL EMULATOR サーバー運用手順書
 
 この文書は、独立アプリケーション版INTEGRAL EMULATORサーバーの導入と日常運用を説明します。
-現行リリースは`0.2.0-beta`です。
+サーバーのバージョンは`0.3.0-beta`です。
 
 サーバーはPython HTTP APIと、GB／N64 ROOM用のMedia Relayで構成されます。
 インターネットへの外部公開、リバースプロキシ、ファイアウォール、ドメイン等の
 構築・運用は公式サポート対象外です。
+
+## PWA配信との分離
+
+Serverの配布・インストール・起動にPWAClientは不要です。Server配布物にPWA資材やWASMビルド用のCソースを含めず、install.shもPWAを配置しません。API・認証・ROOM・Media Relay・Gatewayの機能は従来どおりです。
+
+PWAは同じリポジトリの`PWAClient/`で独立してビルド・配信・更新します。公開先は`/integral_emulator_pwa/`です。wakabaでは旧`/WAKABA/pwa/`をWeb配信設定で404にし、転送しません。互換用のPython配信helperは変更しませんが、PWA資材がないServer単独構成でも通常のAPIは起動します。PWA配信や更新権限はServerインストーラーの管理対象ではありません。[PWAの専用手順](../PWAClient/README.md)を参照してください。
 
 ## クライアント版の照合
 
@@ -632,3 +638,9 @@ curl -v http://127.0.0.1:8080/health
 - SQLiteデータベースとSAVが同じバックアップ時点か
 - 8080番ポートを別のプロセスが使用していないか
 - ROOM設定変更後の起動エラーがログにないか
+
+## GB ROOM PWAのGateway
+
+Desktop / PWAのHost・Remote相互接続用に、既存Media Relayへの固定接続先を持つWebSocket Gatewayを別プロセスとして使用できます。接続時にhost/remote roleを確定し、各方向の既存フレーム検証とRelayのticket認証を維持します。GatewayはServerインストーラーの自動起動対象ではありません。起動、TLS/plain、Origin、接続制限は[PWA運用手順](../PWAClient/README.md#gatewayの起動)を参照してください。認証とDBスキーマは従来どおりです。
+
+Fixed Host Tradeの両receipt/manifestが同時に確定処理へ入る競合を避けるため、確定処理はstorageの`gb-runtime-fixed-host-finalize` lockでプロセス間排他します。既存のauth/fence/revision/hash/両者一致/journal検査を維持し、DBスキーマは追加しません。

@@ -208,7 +208,7 @@ GB_RUNTIME_FIXED_HOST_PRODUCT_SOURCES := integral_gb_runtime_fixed_host.c gb_run
 	../runtimes/gb/src/common/display_scale.c ../runtimes/gb/src/common/key_config.c ../runtimes/gb/src/common/string_util.c \
 	../runtimes/n64/src/remote_media_ipc.c
 
-GB_RUNTIME_FIXED_HOST_PRODUCT_HEADERS := gb_runtime_fixed_host_product_runtime.h \
+GB_RUNTIME_FIXED_HOST_PRODUCT_HEADERS := gb_runtime_fixed_host_terminal.h gb_runtime_fixed_host_product_runtime.h \
 	gb_runtime_fixed_host_scheduler.h gb_runtime_fixed_host_snapshot_ipc.h \
 	gb_runtime_fixed_host_result_ipc.h gb_runtime_fixed_host_runtime.h media_relay_client.h \
 	media_codec.h media_h264.h n64_runtime_media_stream.h sdl_text.h $(GB_ENGINE_HEADERS)

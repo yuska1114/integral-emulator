@@ -1,0 +1,151 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#14181c">
+  <meta name="integral-api-base" content="../">
+  <meta name="integral-room-gateway" content="/gb-room-relay">
+  <meta name="integral-pwa-version" content="0.1.4">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>INTEGRAL EMULATOR</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="./icon-192.png">
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <main id="app">
+    <header>
+      <div><h1>INTEGRAL EMULATOR</h1><p id="screen-title">LOGIN</p></div>
+      <div class="identity"><span>PWA</span><span id="identity"></span></div>
+    </header>
+    <p id="status" role="status" aria-live="polite">読み込んでいます…</p>
+    <section id="login-screen" class="screen" hidden>
+      <form id="login-form">
+        <label>SERVER URL<input id="server-url" type="url" required autocomplete="url" spellcheck="false"></label>
+        <label>SERVER<select id="server-id"><option value="primary">PRIMARY</option><option value="secondary">SECONDARY</option></select></label>
+        <label>ID<input id="username" required autocomplete="username" maxlength="64" autocapitalize="none" spellcheck="false"></label>
+        <label>PASSWORD<input id="password" type="password" required autocomplete="current-password"></label>
+        <label class="remember-login"><input id="remember-login" type="checkbox">ログイン情報を保存する</label>
+        <button type="submit" class="primary">&gt; LOGIN</button>
+      </form>
+      <p class="help">iPhone / iPadは共有メニューからホーム画面に追加できます。</p>
+    </section>
+    <section id="password-screen" class="screen" hidden>
+      <form id="password-form"><label>NEW PASSWORD<input id="new-password" type="password" required minlength="8" autocomplete="new-password"></label><button class="primary">CHANGE PASSWORD</button></form>
+      <button data-screen="settings" class="quiet">BACK</button>
+    </section>
+    <section id="main-screen" class="screen menu" hidden>
+      <button data-screen="play">PLAY GAME<small>PLAY ON THIS DEVICE</small></button>
+      <button id="create-room">CREATE ROOM</button>
+      <button id="join-room">JOIN ROOM</button>
+      <button data-screen="rom">ROM REGISTER<small>MANAGE 8 ROM SLOTS</small></button>
+      <button data-screen="settings">SETTINGS</button>
+      <button data-screen="screenshots">SCREENSHOTS</button>
+      <button id="logout" class="quiet">LOGOUT</button>
+    </section>
+    <section id="play-screen" class="screen menu" hidden>
+      <button data-screen="gb">GB MODE<small>GB / GBC · 1 / 2 SLOT</small></button>
+      <button data-screen="mobile">MOBILE MODE<small>GB MOBILE ADAPTER · 1 SLOT</small></button>
+      <button disabled>N64 MODE<small>PWAでは非対応</small></button>
+      <p class="help">SELECT PLAY GAME MODE</p>
+      <button data-screen="main" class="quiet">BACK</button>
+    </section>
+    <section id="gb-screen" class="screen" hidden>
+      <label>PLAY MODE<select id="slot-count"><option value="1">1 SLOT</option><option value="2">2 SLOT</option></select></label>
+      <label>SLOT1<select id="game-slot"></select></label>
+      <p id="rom-presence" class="help"></p>
+      <button id="attach-rom">ROMファイルを選択</button>
+      <div id="slot2-fields" hidden>
+        <label>SLOT2<select id="game-slot2"></select></label>
+        <p id="rom-presence2" class="help"></p>
+        <button id="attach-rom2">SLOT2のROMファイルを選択</button>
+      </div>
+      <button id="start-game" class="primary">START</button>
+      <button data-screen="play" class="quiet">BACK</button>
+    </section>
+    <section id="mobile-screen" class="screen" hidden>
+      <label>ROM<select id="mobile-slot"></select></label>
+      <p id="mobile-presence" class="help"></p>
+      <button id="attach-mobile-rom">ROMファイルを選択</button>
+      <label>SCENARIO<select id="mobile-scenario"></select></label>
+      <p class="help">サーバーの配信設定を使用します。SAVは正常なEXIT時に同期します。Fast / Turboは使用できません。</p>
+      <button id="start-mobile" class="primary" disabled>START</button>
+      <button data-screen="play" class="quiet">BACK</button>
+    </section>
+    <section id="rom-screen" class="screen" hidden>
+      <div id="rom-slots"></div>
+      <p class="help">ROM本体はこの端末に保存します。登録情報とSAVはデスクトップ版と共有します。</p>
+      <button data-screen="main" class="quiet">BACK</button>
+    </section>
+    <section id="settings-screen" class="screen" hidden>
+      <label>VOLUME<input id="volume" type="range" min="0" max="1" step="0.05" value="0.7"></label>
+      <label>DISPLAY<select id="display-mode"><option value="pixelated">PIXEL</option><option value="auto">SMOOTH</option></select></label>
+      <button id="edit-layout">BUTTON LAYOUT</button>
+      <p class="help">ドラッグで位置、スライダーで大きさを編集できます。縦画面と横画面は別々に記憶します。</p>
+      <button id="gb-key-config" data-screen="keys">GB KEY CONFIG</button>
+      <label>SGB MODE<select id="sgb-mode"><option value="enable">ON</option><option value="disable">OFF</option></select></label>
+      <label>IR RELEASE DELAY<input id="ir-release-delay" type="number" inputmode="numeric" min="0" max="256" step="1" value="32"></label>
+      <p class="help">0〜256 tick（8 MHz）、初期値32。SGB／IR設定は次回起動時に反映します。ROOMではHost側の設定を使用します。</p>
+      <p class="help">標準マッピングの外部ゲームパッドに対応します。ゲーム画面でボタンを押して接続してください。</p>
+      <div class="settings-update-row"><button id="update-app">アプリを最新版に更新</button><span id="pwa-version" aria-label="PWAバージョン">0.1.4</span></div>
+      <button data-screen="main" class="quiet">BACK</button>
+    </section>
+    <section id="keys-screen" class="screen" hidden>
+      <div id="key-settings"></div>
+      <button data-screen="settings" class="quiet">BACK</button>
+    </section>
+    <section id="screenshots-screen" class="screen" hidden>
+      <div id="screenshots"></div><button data-screen="main" class="quiet">BACK</button>
+    </section>
+    <section id="game-screen" class="screen game-frame" hidden>
+      <nav class="game-header" aria-label="ゲーム操作">
+        <span>INTEGRAL EMULATOR</span>
+        <button id="open-game-menu" aria-label="ゲームメニュー" aria-controls="game-menu" aria-expanded="false">☰</button>
+      </nav>
+      <div class="game-display"><canvas id="display" width="160" height="144" aria-label="Game Boy画面"></canvas><button id="resume-display" class="resume-overlay" aria-label="ゲームを再開" hidden><span aria-hidden="true">▶</span><small>タップして再開</small></button></div>
+      <div id="touch-controls" class="touch-controls" aria-label="タッチコントローラー">
+        <div class="speed-buttons"><button data-key="8" aria-label="FAST">F</button><button data-key="9" aria-label="TURBO">T</button></div>
+        <div class="main-controls">
+          <div class="dpad"><button data-key="2" class="up" aria-label="上">▲</button><button data-key="1" class="left" aria-label="左">◀</button><button data-key="0" class="right" aria-label="右">▶</button><button data-key="3" class="down" aria-label="下">▼</button></div>
+          <div class="action-buttons"><button data-key="5">B</button><button data-key="4">A</button></div>
+        </div>
+        <div class="system-buttons"><button data-key="6">SELECT</button><button data-key="7">START</button></div>
+      </div>
+    </section>
+    <div id="recovery-home"><aside id="recovery" hidden><strong>端末内に未完了のSAVがあります</strong><p id="recovery-message"></p><div id="recovery-list"></div></aside></div>
+    <dialog id="game-menu" aria-labelledby="game-menu-title">
+      <div class="game-menu-header"><h2 id="game-menu-title">GAME MENU</h2><button id="close-game-menu" aria-label="メニューを閉じる">×</button></div>
+      <p id="game-message" role="status" aria-live="polite"></p>
+      <button id="pause">RESUME</button>
+      <button id="take-screenshot">SCREENSHOT</button>
+      <button id="reset-game">RESET</button>
+      <button id="save-game">SYNC SAV</button>
+      <button id="stop-game">EXIT</button>
+      <div id="game-recovery"></div>
+      <small id="connection"></small>
+    </dialog>
+    <dialog id="layout-editor" aria-labelledby="layout-title">
+      <h2 id="layout-title">配置編集</h2>
+      <div id="layout-header-actions">
+        <button id="layout-toggle" aria-controls="layout-tools" aria-expanded="false">調整</button>
+        <button id="layout-cancel">取消</button><button id="layout-save">保存</button>
+      </div>
+      <div id="layout-scene"></div>
+      <div id="layout-tools" hidden>
+        <p id="layout-orientation" class="help"></p>
+        <p class="help">実際の画面上でドラッグして配置します。端末を回すと、縦・横それぞれの配置を編集できます。</p>
+        <label>BUTTON<select id="layout-button"></select></label>
+        <div id="layout-fields"></div>
+        <button id="layout-reset">RESET</button>
+        <p id="layout-message" role="status"></p>
+      </div>
+    </dialog>
+    <input id="rom-file" type="file" accept=".gb,.gbc" hidden>
+  </main>
+  <noscript>JavaScriptを有効にしてください。</noscript>
+</body>
+</html>

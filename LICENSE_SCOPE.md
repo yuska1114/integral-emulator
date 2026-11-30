@@ -12,6 +12,7 @@ Integral Emulatorの公開ソースには、複数のライセンスが適用さ
 | `tests/` | `AGPL-3.0-or-later` |
 | `test_fixtures/` | 各fixtureの`PROVENANCE.md`と同梱ライセンス |
 | `c_client/`の独自ファイル | `GPL-3.0-or-later` |
+| `PWAClient/`の独自ファイル | `GPL-3.0-or-later` |
 | `runtimes/gb/`の独自ファイル | `GPL-3.0-or-later` |
 | `runtimes/n64/`の独自ファイル | `GPL-2.0-or-later` |
 | `scripts/` | 各ファイルの`SPDX-License-Identifier` |
@@ -33,3 +34,5 @@ Integral Emulatorの公開ソースには、複数のライセンスが適用さ
 `-or-later`は、記載されたバージョンまたはFree Software Foundationが公開する後続バージョンを選択できることを示します。
 
 Integral Emulator独自部分の著作権者は、yuska（GitHub: @yuska1114）です。個別ファイルまたは第三者の表示に別の著作権者が記載されている場合は、その表示を維持します。
+
+PWAの配信物とソースZIPは`PWAClient/tools/build_release.py`で独立生成します。ブラウザーコードは従来どおりGPL-3.0-or-later、共有SameBoyはMIT、配備・版管理のPythonツールはAGPL-3.0-or-laterです。Server配布物にはPWA資材とそのWASM用Cソースを同梱しません。

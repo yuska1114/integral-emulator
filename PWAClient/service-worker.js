@@ -1,0 +1,37 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+const CACHE = "integral-pwa-shell-3ae6e06c807aaeea";
+const ASSETS = ["mobile-session.js", "mobile-emulator.js", "runtime/mobile.js", "runtime/mobile.wasm", "libmobile-LICENSE.txt", "./", "index.html", "style.css", "app.js", "emulator.js", "room-ui.js", "room-remote.js", "room-media.js", "room-protocol.js", "storage.js", "server.js", "controller.js", "layout.js", "screen.js", "manifest.json", "icon.svg", "icon-192.png", "icon-512.png", "runtime/gb.js", "runtime/gb.wasm", "runtime/audio-worklet.js", "LICENSE.txt", "SameBoy-LICENSE.txt", "room-host.js", "room-host-media.js", "host-runtime.js", "host-worker.js", "host-core.js", "host-core-input.js", "runtime/room-host.js", "runtime/room-host.wasm", "room-finalize.js"];
+self.addEventListener("install", event => {
+  // Atomic shell installation. API responses, ROM and SAV never enter this cache.
+  event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(ASSETS.map(asset => new Request(new URL(asset,self.registration.scope),{cache:"reload"})))));
+});
+self.addEventListener("activate", event => {
+  event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key => key.startsWith("integral-pwa-shell-") && key !== CACHE).map(key => caches.delete(key)))).then(() => self.clients.claim()));
+});
+self.addEventListener("fetch", event => {
+  if (event.request.method !== "GET") return;
+  const url = new URL(event.request.url);
+  const scope = new URL(self.registration.scope);
+  if (url.origin !== scope.origin || url.search || !ASSETS.some(asset => new URL(asset, scope).pathname === url.pathname)) return;
+  event.respondWith(caches.open(CACHE).then(async cache => {
+    const cached = await cache.match(event.request);
+    return cached || fetch(event.request);
+  }));
+});
+
+self.addEventListener("message", event => {
+  if (event.data?.type !== "APPLY_UPDATE" || !event.ports[0]) return;
+  const reply = event.ports[0];
+  event.waitUntil((async () => {
+    const source = event.source;
+    if (!source?.id || !source.url.startsWith(self.registration.scope)) {
+      reply.postMessage({ok:false,message:"アプリの画面から更新してください。"});return;
+    }
+    const windows = await self.clients.matchAll({type:"window",includeUncontrolled:true});
+    if (windows.some(client => client.id !== source.id && client.url.startsWith(self.registration.scope))) {
+      reply.postMessage({ok:false,message:"ほかのタブやPWAで開いているこのアプリを閉じてから、もう一度お試しください。"});return;
+    }
+    reply.postMessage({ok:true});
+    await self.skipWaiting();
+  })().catch(() => reply.postMessage({ok:false,message:"更新を適用できませんでした。もう一度お試しください。"})));
+});

@@ -1,0 +1,253 @@
+# PWA Client
+
+iPhone / iPad、Android、PCブラウザー向けのGB / GBC / SGBクライアントです。
+ログインして既存版と同じアカウント、8枠のROM登録情報、サーバーのSAVを使います。
+実行は1スロットと同じ端末内の2スロット通信に対応します。MOBILE MODE（モバイルアダプタGB・1スロット）にも対応します。LOCAL MODE、N64は対象外です。
+GB ROOMはPWA / Desktop間のHost・Remote接続に対応しています。ブラウザーごとのメディア対応と実機の制限は末尾を参照してください。
+
+## 独立したソース・配信・更新
+
+PWAの所有範囲は`PWAClient/`です。ブラウザー用資材、専用の`tools/`、テスト、public asset一覧、WASMの共有Cソース一覧をここで管理します。ServerのPythonプログラム、設定、インストーラー、ServerのソースZIP・配備manifestはPWAのビルド・配備に使用しません。WASM再生成に必要な共通のC/GBエンジンとSameBoy・libmobileだけを、`runtime/source-files.json`に明記してソースZIPへ含めます。
+
+公開先は`/integral_emulator_pwa/`だけです。旧`/WAKABA/pwa/`は移行時に404とし、転送しません。ServerのAPI/ROOM/Relay/Gatewayのプログラムは変更しません。
+
+```text
+PWAClient/
+├── public-assets.json          # 公開する37資材の一覧
+├── runtime/source-files.json   # WASM用の共有ソースだけを列挙
+└── tools/
+    ├── build_runtime.sh / build_host_runtime.sh / build_mobile_runtime.sh
+    ├── version.py
+    ├── build_release.py        # PWA専用ソースZIP・静的配布物
+    ├── release.py / deploy.py  # checksum検証・ユーザー権限での配備
+    ├── dev_server.mjs          # 独立した開発用静的配信・固定API proxy
+    └── migrate_wakaba.py       # 初回だけの管理者作業
+```
+
+## 起動
+
+既存APIとGatewayを別々に用意し、PWA専用の開発サーバーを起動します（Nodeの標準ライブラリーだけを使用）。
+
+```sh
+node PWAClient/tools/dev_server.mjs --port 8080 --api http://127.0.0.1:8081 --gateway http://127.0.0.1:25166
+```
+
+`http://127.0.0.1:8080/integral_emulator_pwa/`を開きます。PWA資材はこのNodeプロセスが読み、APIは`/WAKABA/`、Gatewayは`/WAKABA/gb-room-relay`で固定の接続先へproxyします。開発用Gatewayもこのpathに設定してください。Server側のPWA配信機能は使いません。資材を編集したら開発サーバーを再起動します。
+
+本番は通常の静的Webサーバーで配信します。HTTPS・同一originの既存API/Gatewayへの経路が必要です。PWAがゲーム・ログイン・SAV同期にAPIを使うことと、ServerがPWAを配信することは別です。API、認証、Media RelayプロトコルやSAV確定のルールは従来どおりです。
+
+## 配布物とsudo不要の更新
+
+PWAだけのソースZIPと静的配布物を作ります。`--previous`はPWAの直前公開状態JSONで、Serverのmanifestではありません。
+
+```sh
+python3 PWAClient/tools/build_release.py --previous path/to/current.json --output dist/pwa-next
+```
+
+出力は`pwa-release/site/`（公開資材だけ）、`source/`（PWAと共有WASMソースだけ）、独立した`PWA_RELEASE.json`と検証・配備ツール、配布tarとSHA256SUMSです。ソースZIP単独から同じコマンドで再生成できます。インストーラーやServerの再配布は不要です。
+
+wakabaでは初回移行時だけ、root所有の公開フォルダーをyuska所有へ変更し、旧URLを404にするCaddy設定をreloadします。API/Relay/Gatewayは再起動しません。旧Server配下のPWAコピーは非公開backupへ退避します。その後の更新は必ずyuskaで実行します。
+
+```sh
+# 検証済みbundleを転送・展開した後。sudoは付けない。
+python3 /home/yuska/integral-pwa/releases/next/pwa-release/deploy.py --manifest-sha256 <PWA_RELEASE.jsonのSHA-256> --apply
+```
+
+公開先は`/home/yuska/hp/integral_emulator_pwa`、状態とbackupはWeb公開外の`/home/yuska/integral-pwa/current.json`と`backups/`です。既存ファイルのhashと前版を検査し、source ZIPを先に、新workerを最後に公開します。失敗時は公開資材と状態を戻します。`/opt`・`/etc`・DB/SAVにはアクセスせず、service操作も行いません。
+
+旧`deploy/wakaba/activate_pwa.py`等は互換CLIに置き換え、Serverとの一括配備手順は廃止しました。過去の公開ソースZIPは当時の対応ソースとしてhashを変えずに保持します。新しく作るPWAソースZIPへServerプログラムは含めません。
+
+「ホーム画面に追加」またはブラウザーのインストール操作でPWAとして利用できます。`SETTINGS > アプリを最新版に更新`で新版を取得します。端末内のROM・SAV・設定とログイン状態は保持し、ゲーム実行中や同じアプリの別タブがある間の更新は従来どおり制限します。
+
+## PWAバージョン
+
+PWA独自のバージョンは`0.1.4`（EXIT確認・MOBILE起動ROMプリセット版）です。SETTINGSの「アプリを最新版に更新」の右側に、現在実行している版を表示します。Server/C Clientのバージョンとは独立しています。`server.js`が送る`client_version: 0.4.0-beta`は既存Serverとの互換性の申告なので、このPWA版番号には置き換えません。
+
+正本は`PWAClient/package.json`の`version`です。次回のコード更新では次を実行して`0.1.5`、`0.1.6`…とパッチ番号を1ずつ上げます。更新ボタンを押すたびに版番号を増やす仕様ではありません。
+
+```sh
+python3 PWAClient/tools/version.py --bump
+python3 PWAClient/tools/version.py --check
+```
+
+同期スクリプトはHTMLの表示・meta、Web App Manifest、Service Workerのcacheを揃えます。PWA専用配備builderは前回公開版から番号が1つ上がっていない更新を拒否し、公開資材と対応ソースにも版番号を記録します。版を上げないローカル調整は`--bump`なしで同期できます。
+
+## 設定・入力・停止表示（0.1.3）
+
+`SETTINGS > GB KEY CONFIG`で専用画面を開き、10個のキー割り当てを編集します。BACK / EscでSETTINGSへ戻ります。
+
+SETTINGSのSGB MODEは初期値ON、IR RELEASE DELAYは0〜256 tick（8 MHz）・初期値32です。アカウント/接続先ごとに端末へ記憶し、次回の通常GB / MOBILE起動とROOM Hostの起動へ反映します。SGB OFFではSGB対象ROMをDMGで実行し、CGB対象ROMの優先順位は維持します。IR値は両GBコアへ適用します。ROOM Remoteの実行条件はHost側に従います。
+
+同期済みの復旧用記録だけで「未完了SAV」を警告しません。実行中は送信失敗・結果不明の候補、実行外では前回残った未送信候補だけを対象にし、同期成功後に消します。MOBILEの通常の未確定候補は警告せず、正常EXITの送信が未完了の場合に表示します。
+
+バックグラウンド移行や通信中断で停止した場合は、ゲームディスプレイ上に▶と「タップして再開」を表示します。タップで音声を有効にし、実行権限・SAVを確認して同じゲームを再開します。再開に失敗した場合は停止を維持して理由を表示します。正常EXITの確定待ちのMOBILEは再開せずEXITを案内します。ROOMは既存RECONNECT経路と25秒の復旧期限を使います。OSによるプロセス終了後の実行状態そのものの復元は追加していません。
+
+文字・数値入力欄とselectは16px以上の文字サイズとし、iOSの入力時自動ズームを抑えます。通常画面の手動ズームは維持します。タッチコントローラーの長押し/選択抑止は十字キーの中央・隙間を含めて適用し、ボタンのラベルは選択可能なテキストノードを持たないCSS描画にしています。キーボード、タッチ、Gamepadと同時押しの機能は維持します。
+
+検証には`npm --prefix PWAClient test`と、リポジトリの`scripts/test_pwa_ui_revision.py`を使用します。iPhone実機のネイティブ虫眼鏡やOSによる強制終了は、デスクトップWebKitのテストだけでは確認できません。
+
+## 前回起動したGB ROM
+
+正常に起動したROMを端末の設定に記憶し、次にGB MODEを開いたときの初期値にします。1SLOT/2SLOTの選択と、2SLOTでは両者の組み合わせも復元します。単に選択しただけのROMや、起動に失敗したROMで前回値を上書きしません。
+
+既存のアカウント・サーバー別の設定として登録枠とROMのhashだけを保存します。ROMの移動はhashで追跡し、削除・置換された場合は現在有効なGB枠へ戻します。通常のSAV同期仕様は変わりません。SETTINGSのCHANGE PASSWORDボタンは削除していますが、サーバーが要求する初回パスワード変更画面は維持しています。
+
+## GBの2SLOT
+
+`PLAY GAME > GB MODE`の`PLAY MODE`で`2 SLOT`を選択します。
+SLOT1・SLOT2には別々の登録枠を選びます。各ROM本体は端末内に、SAVは登録枠ごとに保存します。
+同じROMのコピーを使う場合も、SAVを分けるためROM REGISTERで2枠に登録してください。
+
+2台のGBは同時に進行し、命令・サイクル単位で交互に動かして通信ケーブルのビットを受け渡します。
+F/Tと同じ位置・サイズの`1P` / `2P`ボタンで、表示画面と操作対象を切り替えます。
+選択中は緑色、非選択側は灰色で表示します。切り替え時は元の側の入力を解除します。
+非表示のGBも進行を続け、音声は1Pを継続再生します。2SLOT中はF/Tの倍速・連打機能は使用しません。
+キーボードではF/Tの割り当てが、それぞれ1P/2P選択として動作します。
+
+`SYNC SAV`と`EXIT`では両方のSAVを同期し、`RESET`では両方を再起動します。
+端末内の2つのSAVは同じタイミングで取得し、同じ保存処理で記録します。
+サーバーへの転送は個別に行うため、途中で切断した場合は両方の記録を保持して再送します。
+両方の同期が終わるまで正常終了扱いにしません。別端末とのSAV競合は上書きせず保持します。
+
+## ログイン情報の保存
+
+ログイン画面の「ログイン情報を保存する」は初期状態ではオフです。
+オンにしてログインすると、接続先・サーバー区分・IDと認証トークンをこのブラウザーに保存し、
+次回起動時もサーバーで有効性を確認してログイン状態を復元します。パスワード自体は保存しません。
+オフの場合はタブ内だけでログイン状態を保持します。チェックを外すと次回用の保存情報を削除します。
+ログアウトまたは認証期限切れでは保存トークンを削除します。保存した接続先・IDは入力欄に復元します。
+
+## ROMとSAV
+
+- `ROM REGISTER`でGB / GBC ROMを登録します。ROM本体はIndexedDBへ保存し、サーバーへ送信するのはメタデータとSameBoyが生成した初期SAVです。
+- デスクトップ版で登録済みの場合は、`PLAY GAME > GB MODE > ROM FILE`で同じSHA-256のROMを端末に保存します。
+- ROMの置換・登録削除でサーバーのSAVが削除される場合は、確認画面を表示します。デスクトップ版にも反映されます。N64の登録枠は表示のみです。
+- `START`でサーバーのGame Session Lockを取得してから最新SAVを読み込みます。端末内SAVだけで新しくプレイする経路はありません。
+- プレイ中は3秒ごとに端末内へSAVを退避してheartbeatを送信し、約10秒ごとと一時停止・終了時にサーバーへ送信します。
+- 通信・音声の中断やバックグラウンド移行ではプレイを停止します。`RESUME`ではサーバーのSAVと実行権限を確認します。
+- 通常GB / MOBILEの`EXIT`は終了確認を表示します。キャンセル時は終了処理へ進まず、ゲームメニューから再開できます。MobileのRuntime異常時は、候補SAVを反映しない旨を説明する既存の確認を使用します。
+- `EXIT`でSAVの送信を確認してから実行ロックを解放します。アプリを閉じる前に使用してください。
+- 送信失敗や再読み込みで残ったSAVは、同じサーバー・アカウントへのログイン時と通信復旧時に自動再送します。認証の失効時はログイン画面へ戻し、端末内のSAVは保持します。
+- 別端末によるSAVの更新を検出した場合は自動上書きを止め、端末内のSAVを保持します。保留中は新しいゲーム開始やROM置換を止めます。競合を手動で解決する画面はこの版では提供しません。
+- 右上のゲームメニューから再開、スクリーンショット、`RESET`、`SYNC SAV`、`EXIT`を操作します。メニューを開くと一時停止し、保存を実行します。`SYNC SAV`はゲームを終了せずサーバーに保存します。
+- メニューを開くと音声の再生経路を切り離し、再開時には新しい音声キューと進行の基準時刻で続行します。停止前の未再生音声は破棄し、ゲームの状態と2SLOTの通信状態は保持します。再開後の短い音声バッファ待ちは残り、連続プレイ中の遅延蓄積を防止する処理ではありません。
+- `RESET`は現在のSAVを同期・保持し、同じROMを再起動します。SGBはSameBootから起動し直します。
+- SAVのインポート・エクスポート、フルスクリーン、未完了SAVの操作ボタンは表示しません。
+
+## タッチ操作と配置
+
+`SETTINGS > BUTTON LAYOUT`で十字キー、A/B、SELECT/START、F/Tを編集できます。十字キーの4方向は1つのオブジェクトとして移動・拡大縮小します。
+ディスプレイを含む実寸のゲーム画面上でボタンをドラッグして移動します。
+画面右上の「調整」でボタンの選択とスケールのスライダーを開き、縦横比を保って拡大・縮小します。
+編集時とゲーム実行時は同じ画面配置を使います。横幅360pxの制限と固定の左右余白はなくし、端末の安全領域まで配置できます。
+縦画面の配置領域は実際のディスプレイ下端から始まるため、上端まで移動すると余白を約2pxまで詰められます。
+以前の配置設定は読み込み時に移行します。
+端末の向き、またはブラウザーの縦横比に合わせ、縦画面・横画面の配置を自動で切り替えて編集します。保存した配置はこのブラウザー・アカウントで次回も使用します。
+`RESET`は現在の向きの初期配置を復元し、画面右上の「保存」で確定します。
+
+- F / FASTは1→2→3→4→1倍速を切り替えます。倍速中の音声は進行速度に合わせて間引くため、音程も変わります。
+- T / TURBOを押しながら連打したいボタンを指定すると、離した後も約67msごとの押下・解放を続けます。もう一度Tを押すと解除します。
+- F/Tは初期状態でディスプレイの下に横並びです。PCではF/Tキーを使用し、キー割り当ても変更できます。
+- ゲーム画面とゲームメニューでは、文字選択・長押しメニュー・ピンチ拡大を抑止します。iOSの虫眼鏡を含むOS固有の表示は実機でも確認してください。
+
+SAVの送信要求は送信前に記録します。応答が失われた要求のID・revision・内容を保持し、
+再接続時はサーバーのrevisionとSHA-256を照合します。SAVとROMは接続先・サーバー区分・
+ユーザーIDで分離し、同じアカウントの複数タブはWeb Locksで排他します。
+端末の強制終了では最後の端末保存以降の進行が失われる場合があります。
+ブラウザーのサイトデータ消去でROM・未送信SAVも削除されます。
+
+タッチ入力、キーボード、標準マッピングのGamepad APIに対応します。
+`SETTINGS`でキー、音量、描画を設定できます。設定とスクリーンショットもアカウントごとに保存します。
+ゲーム画面は縦横それぞれで表示領域に収まり、十字キーとA/Bの下にSELECT/STARTを配置します。
+ゲーム中のテキスト選択、長押しメニュー、タッチ操作によるページスクロール・拡大を抑止します。
+
+SGB対応フラグを持つGB ROMは、既存Runtimeと同じ機種判定でSGB2として実行します。
+CGB対応ROMはCGBを優先します。既存のSameBootで起動し、SGBのパレット命令を処理します。
+通常は160×144で表示し、ゲームが専用枠を送信した場合に256×224へ切り替えます。
+起動時のプレゼンテーションは既存版と同じく音声・映像を抑制します。
+
+## ランタイムのビルドと検証
+
+同梱の`runtime/gb.js`と`runtime/gb.wasm`は、既存Runtimeと同じ、リポジトリ内の
+SameBoy Coreから作成しています。Emscripten 4.0.20を有効にし、ルートで再生成します。
+
+```sh
+bash PWAClient/tools/build_runtime.sh
+bash PWAClient/tools/build_mobile_runtime.sh
+npm --prefix PWAClient test
+python3 -m unittest discover -s PWAClient/tools/tests -v
+```
+
+ビルドにはEmscriptenとPython 3が必要です。テストにはNode.js 22以降が必要です。
+WebAssemblyの再生成で汎用アイコンのPNGも生成します。独自ブリッジは`runtime/gb_bridge.c`、
+本体は`runtimes/gb/third_party/SameBoy/Core/`にあります。ゲームROMやメーカーの起動ROMは同梱しません。
+SGBの起動データは既存の`runtimes/gb/assets/bootroms/sgb2_boot.bin`からSHA-256を確認して埋め込みます。
+画面・音声の検証には独自の合成ROMを使います。
+
+PWA独自部分はGPL-3.0-or-later、SameBoyはMIT、libmobileはLGPL-3.0-or-laterです。原文は`LICENSE.txt`、`SameBoy-LICENSE.txt`、`libmobile-LICENSE.txt`を参照してください。
+配備・版管理のPythonツールはAGPL-3.0-or-laterで、tools内に原文を同梱しています。
+
+## MOBILE MODE
+
+`PLAY GAME > MOBILE MODE`からGB / GBCの登録枠とサーバーが公開するSCENARIOを選び、必要なら「ROMファイルを選択」で同じROMを端末へ用意してSTARTします。ROMはサーバーへアップロードしません。対応パッケージがないROMは開始できません。
+
+通常GBとは別のWASMで、Desktopと同じlibmobile、シリアルブリッジ、仮想DNS / HTTP Route Engineを使います。認証済み`/mobile-scenarios`、`/mobile-sessions`、runtime contract v2（capability 2 / 3）とSAV APIを使用します。資材のサイズ、SHA-256、パッケージとリリースの紐付けをJavaScriptとCで検証します。実行資材はメモリ上のみで扱い、Service Worker等へ保存しません。WebSocketやブラウザーからの外部TCP接続は不要です。
+
+Fast / Turboは非表示・無効です。タッチ、キーボード、Gamepadの入力と、メニューの一時停止・再開、SCREENSHOT、RESETはGB MODEと共通です。メニューを閉じると音声キューを作り直します。バックグラウンドへの移行・通信切断では停止し、再開前に元のセッションと権限を確認します。
+
+MOBILE MODEを開くと、最後に起動に成功したROMをプリセットにします。通常GBの前回ROMとは別に、接続先・アカウントごとに記憶します。選択しただけのROMや起動に失敗したROMで前回値を上書きしません。ROMが別枠へ移動した場合はhashで追跡し、削除・置換された場合は現在のGB枠へ戻します。シナリオの選択は従来どおりサーバーの初期値を使用します。
+
+**MOBILE MODEのSAVは正常なEXIT時だけ同期します。** 実行中・メニューを開いたときのサーバー送信は行わず、SYNC SAVボタンを無効にします。元のMobileのgame sessionとfencing tokenを保持してheartbeatし、EXIT時は最終SAVを端末へ記録し、そのスナップショットを送信してから`complete`します。送信や完了の応答が失われても同じ要求とhashで照合・再試行します。完了待ちの最終SAVを再開・RESETで変更しません。
+
+正常なEXIT前のタブ再読み込み・強制終了・アダプター処理異常では、その回の候補SAVをサーバーへ送信しません。次の起動時にcancelを試み、未確定の端末ドラフトを破棄します。サーバーに残る前回確定SAVを使用してください。正常なEXITの送信途中で権限が失効した場合は候補SAVを保持してエラーにし、LOCAL_CLIENTの新しいロックで強制送信しません。期限失効した最終SAVの自動移行・手動救済UIはありません。
+
+アダプター契約・WASM・SAVのテストは`PWAClient/tests/mobile-*.test.js`、ローカルAPIとの接続試験は`scripts/test_pwa_mobile.py`を使用します。実行資材は既存のServer配信パッケージを使用します。
+
+## GB ROOM（Host / Remote）
+
+画面遷移はC Clientと同じ構成です。`CREATE ROOM`は種類選択画面へ進み、`LINK CABLE ROOM`を押すと作成します。`N64 ROOM`はPWAでは未対応のため無効です。`JOIN ROOM`は5桁のROOM CODE入力とSAVE DATA NOTICEの画面へ進み、参加後に共通の待機画面へ移ります。種類選択やコード入力の時点では部屋を作成しません。
+
+待機画面ではROOM CODE、USER1 / USER2、各ユーザーのGB SLOT、SAVE OFF / ON、READY、CHAT LOG / INPUTを表示します。自分のROM / SAV枠だけを選択でき、SAVE設定はUSER1（Host）だけが変更できます。SAVE OFFはBattle（保存しない）、SAVE ONはTrade（正常終了時に両SAVを確定）です。開始前はREADYを再度押すと解除できます。ROM枠を変更すると自分のREADYを解除し、SAVE設定を変更するとサーバーが両者のREADYを解除します。チャットは160文字までで、EnterまたはSENDで送信します。BACK / Escでメインへ戻り、待機中のROOMは退出します。入力中のチャットはEscで編集を終了し、再度Escで退出します。
+
+Desktopが作成したLink Cable ROOMにも同じJOIN画面から参加します。RemoteはGBコアを実行せず、Hostの映像・音声を受信し、入力を送信します。Fast / Turboは非表示・無効です。
+
+`CREATE ROOM`でPWAをHostにできます。両者が選ぶROMをHostの`ROM REGISTER`に登録し、ROMファイルを端末へ用意してください。相手のROMをサーバーからダウンロードする機能ではありません。HostがBattle / Tradeを選び、両者がREADYになると2つのGBコアと既存Link Engineを専用Workerで実行します。H.264 VideoEncoderの実出力を開始前に確認し、非対応の場合はHostの開始を拒否します。
+
+同一originのWebSocket Gatewayを別途用意する必要があります。`index.html`の`integral-room-gateway`は既定で`/gb-room-relay`です。既存APIのBearer認証・preflight・Runtime ABI照合・relay ticketをそのまま使い、チケットの接続先/transportとGateway設定が一致することも確認します。
+
+ROOMのメニュー中は入力を解除しますが、Hostのゲームは進行します。バックグラウンドや画面ロックでは通信と音声を止めます。復帰したら`RECONNECT`を押してください。既存サーバーの復旧期限は25秒で、再接続しても延長しません。Remoteはリロード後に現在のROOMへ復帰できます。Hostは2つの実行状態を同じページ内に保持する必要があり、リロード・強制終了後は復元せず新しいROOMを作ります。
+
+終了はHostのメニューの`FINISH ROOM`で行います。BattleではSAVを更新しません。TradeではHostとRemoteの終了結果が揃い、サーバーが両方のSAVの確定を報告したときだけ完了表示します。応答を確認できない場合はページを開いたまま`FINISH ROOM`で同じ結果の確認を再試行します。`EXIT ROOM`は未完了Tradeのキャンセルです。Remoteで相手のROM/SAVを受け取りません。Hostが取得した相手SAV・終了候補もメモリー内だけで扱い、通常GB MODEのSAV保存や未送信journalには入れません。
+
+H.264のVideoDecoderに非対応のブラウザーではRemoteの開始を拒否します。HostもVideoEncoderの実出力を確認し、非対応なら開始を拒否します。APIの存在だけで端末対応を保証しません。iPhone/iPadのSafari・ホーム画面PWA、Android実機でのメモリー、発熱、画面ロック、長時間動作は端末ごとに確認が必要です。
+
+### Gatewayの起動
+
+GatewayはServerとは別のプロセスとして起動します。任意依存`websockets>=15,<16`が必要です。
+
+```sh
+python3 -m pip install '.[room-gateway]'
+# ローカル検証用。API/Relay側も127.0.0.1:25165のplain設定に揃える。
+PYTHONPATH=src python3 -m integral_emulator.gb_room_gateway \
+  --listen 127.0.0.1 --port 25166 \
+  --relay-host 127.0.0.1 --relay-port 25165 --relay-transport plain \
+  --origin http://127.0.0.1:8080 --path /WAKABA/gb-room-relay
+```
+
+ブラウザーからの接続先は固定のGatewayで、利用者がTCP転送先を指定する機能はありません。Originを完全一致で許可し、GBのhost/remote handshakeと各方向のフレームを検証します。ticketの発行・一回性・期限・manifest/role/scopeの検証は既存API/Relayが担当します。
+
+本番では同一originのHTTPS/WSSを使用します。非loopbackでGatewayを直接listenする場合は`--cert-file`と`--key-file`が必須です。loopbackのGatewayをリバースプロキシで公開する場合も外側はWSSにしてください。上流RelayがTLSなら`--relay-transport tls`と実際の証明書名に一致する`--relay-host`を指定します。必要に応じて`--ca-file`でCAを指定し、証明書検証は無効化しません。plain上流はloopback限定です。
+
+既定値は同時接続64、IP単位8、idle timeout 20秒、write timeout 5秒です。`--max-connections`、`--max-per-ip`、`--idle-timeout`、`--write-timeout`で変更できます。WebSocketメッセージは最大64 KiB、受信queue上限4で、送受信のbackpressureと接続期限を維持します。
+
+### 接続試験
+
+合成ROMだけで、独立PWA配信・既存API・Media Relay・Gatewayと実クライアントを接続します。
+
+```sh
+PYTHONPATH=src python3 scripts/test_gb_room_pwa.py --help
+PYTHONPATH=src python3 scripts/test_gb_room_pwa_host.py --help
+PYTHONPATH=src python3 scripts/test_pwa_mobile.py --help
+```
+
+各コマンドにはPlaywrightと`--output`が必要です。`--output`は新しい非公開フォルダーを指定してください。生成したテストアカウント・設定・APIデータはWebへ公開しません。Trade試験では両SAVのrevision/hashとFINISHEDを確認し、キャンセル・切断・不一致の場合はSAVが確定されないことを確認します。

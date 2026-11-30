@@ -274,6 +274,17 @@ class ApiTests(unittest.TestCase):
             self.app.handle_request("GET", "/time")
         reconcile.assert_not_called()
 
+    def test_corresponding_source_url_can_offer_the_exact_deployed_snapshot(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            url = "https://example.org/pwa/source/server-0.3.0-beta.zip"
+            with patch.dict(os.environ, {"INTEGRAL_EMULATOR_CORRESPONDING_SOURCE_URL": url}):
+                app = LeagueApplication(Path(directory))
+                self.assertEqual(app.handle_request("GET", "/health")["corresponding_source_url"], url)
+            for invalid in ("http://example.org/source.zip", "https://user:password@example.org/source.zip", "javascript:source", "https://example.org/a b"):
+                with patch.dict(os.environ, {"INTEGRAL_EMULATOR_CORRESPONDING_SOURCE_URL": invalid}):
+                    with self.assertRaises(ValidationError):
+                        LeagueApplication(Path(directory))
+
     def test_network_mode_is_explicit_and_controls_relay_and_admin_cookie(self) -> None:
         self.assertEqual(self.app.network_mode, "tls")
         self.assertEqual(self.app.n64_runtime_media_relay_transport, "tls")
@@ -2878,6 +2889,12 @@ class ApiTests(unittest.TestCase):
         self.assert_no_auth_session_digest(cancel_response)
 
     def test_gb_runtime_fixed_host_trade_pair_commit_requires_matching_remote_receipt_and_fence(self) -> None:
+        self.exercise_fixed_host_trade_commit()
+
+    def test_gb_runtime_fixed_host_trade_concurrent_receipts_and_manifests_commit_only_once(self) -> None:
+        self.exercise_fixed_host_trade_commit(concurrent=True)
+
+    def exercise_fixed_host_trade_commit(self, concurrent=False) -> None:
         self.post("/auth/register", {"username": "Fixed_Trade_A", "password": "correct horse battery staple"})
         self.post("/auth/register", {"username": "Fixed_Trade_B", "password": "correct horse battery staple"})
         token_a = self.post("/auth/login", {"username": "fixed_trade_a", "password": "correct horse battery staple"})["token"]["token"]
@@ -2947,10 +2964,39 @@ class ApiTests(unittest.TestCase):
         self.assertIsNone(self.app.sync_link_session_saves(link["id"]))
         self.assertEqual(self.app.saves.get_save(link["save_a_id"]).revision, 1)
         self.assertEqual(self.app.saves.get_save(link["save_b_id"]).revision, 1)
-        finished = self.post(
-            f"/gb-runtime-fixed-host-sessions/{link['id']}/terminal-receipt",
-            {"terminal_digest": digest, "final_frame": 9001}, token=token_b,
-        )["gb_runtime_fixed_host_session"]
+        if concurrent:
+            from unittest.mock import patch
+            commit = self.app.sessions.commit_changed_staged_saves
+            commit_started = threading.Event()
+            release_commit = threading.Event()
+            def delayed_commit(*args, **kwargs):
+                commit_started.set()
+                if not release_commit.wait(5):
+                    raise TimeoutError("concurrent commit test did not release its barrier")
+                return commit(*args, **kwargs)
+            with patch.object(self.app.sessions, "commit_changed_staged_saves", side_effect=delayed_commit) as committing:
+                with ThreadPoolExecutor(max_workers=8) as pool:
+                    pending = [pool.submit(self.post,
+                        f"/gb-runtime-fixed-host-sessions/{link['id']}/terminal-receipt",
+                        {"terminal_digest": digest, "final_frame": 9001}, token=token_b)]
+                    self.assertTrue(commit_started.wait(5))
+                    pending += [pool.submit(self.post,
+                        f"/gb-runtime-fixed-host-sessions/{link['id']}/terminal-receipt",
+                        {"terminal_digest": digest, "final_frame": 9001}, token=token_b)
+                        for _ in range(3)]
+                    pending += [pool.submit(self.get,
+                        f"/gb-runtime-fixed-host-sessions/{link['id']}/manifest", token=token_a)
+                        for _ in range(4)]
+                    release_commit.set()
+                    replies = [future.result()["gb_runtime_fixed_host_session"] for future in pending]
+                self.assertEqual(committing.call_count, 1)
+            self.assertTrue(all(r["state"] == "FINISHED" for r in replies))
+            finished = replies[0]
+        else:
+            finished = self.post(
+                f"/gb-runtime-fixed-host-sessions/{link['id']}/terminal-receipt",
+                {"terminal_digest": digest, "final_frame": 9001}, token=token_b,
+            )["gb_runtime_fixed_host_session"]
         self.assertEqual(finished["state"], "FINISHED")
         self.assertEqual(finished["finish_roles"], ["host", "remote"])
         self.assertEqual(self.app.saves.get_save(link["save_a_id"]).revision, 2)

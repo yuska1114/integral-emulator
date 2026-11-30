@@ -1,0 +1,58 @@
+// SPDX-FileCopyrightText: 2026 yuska (GitHub: @yuska1114)
+// SPDX-License-Identifier: GPL-3.0-or-later
+import {decode, digest} from "./storage.js";
+
+export class APIError extends Error {
+  constructor(status, error) {
+    super(error?.message || `サーバー応答エラー（${status}）`);
+    this.status = status;
+    this.code = error?.code;
+  }
+}
+
+export class Server {
+  constructor(baseURL, token = "") {
+    const url = new URL(baseURL);
+    if (!/^https?:$/.test(url.protocol) || url.username || url.password || url.search || url.hash) {
+      throw new Error("有効なサーバーURLを指定してください。");
+    }
+    this.baseURL = url.href.replace(/\/$/, "");
+    this.token = token;
+  }
+  async request(method, path, body) {
+    const headers = {Accept: "application/json"};
+    if (this.token) headers.Authorization = `Bearer ${this.token}`;
+    if (body !== undefined) headers["Content-Type"] = "application/json";
+    const response = await fetch(this.baseURL + path, {
+      method, headers, body: body === undefined ? undefined : JSON.stringify(body),
+      cache: "no-store", credentials: "omit", redirect: "error", signal: AbortSignal.timeout(15000),
+    });
+    const payload = await response.json();
+    if (!response.ok) throw new APIError(response.status, payload.error);
+    return payload;
+  }
+  async login(username, password, serverID) {
+    const result = await this.request("POST", "/auth/login", {
+      username, password, server_id: serverID, client_version: "0.4.0-beta",
+    });
+    this.token = result.token.token;
+    return result;
+  }
+  me() { return this.request("GET", "/me"); }
+  slots() { return this.request("GET", "/rom-slots"); }
+  applySlot(slot) { return this.request("POST", "/rom-slots/apply", {slots: [slot], confirm_delete_saves: true}); }
+  async downloadSave(saveID) {
+    const result = await this.request("GET", `/saves/${encodeURIComponent(saveID)}`);
+    const data = decode(result.save_data);
+    if (await digest(data) !== result.save.sha256) throw new Error("SAVのSHA-256が一致しません。");
+    return {...result, data};
+  }
+  uploadSave(saveID, body) { return this.request("PUT", `/saves/${encodeURIComponent(saveID)}`, body); }
+  status() { return this.request("GET", "/game/status"); }
+  start(saveIDs) { return this.request("POST", "/game/start", {execution_mode: "LOCAL_CLIENT", save_ids: Array.isArray(saveIDs)?saveIDs:[saveIDs]}); }
+  heartbeat(lock) { return this.request("POST", "/game/heartbeat", this.fence(lock)); }
+  stop(lock) { return this.request("POST", "/game/stop", this.fence(lock)); }
+  fence(lock) { return {game_session_id: lock.game_session_id, fencing_token: lock.fencing_token}; }
+  logout() { return this.request("POST", "/auth/logout", {}); }
+  changePassword(password) { return this.request("POST", "/auth/change-password", {new_password: password}); }
+}
