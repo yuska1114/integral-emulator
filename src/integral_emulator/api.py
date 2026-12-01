@@ -91,6 +91,7 @@ from .sqlite_repositories import (
 )
 from .runtime_repositories import SQLiteRuntimeRepositories
 from .ui import render_admin_html, render_admin_login_html
+from .pwa import pwa_asset
 from .user_issuance import issue_user, reset_user_password
 
 
@@ -106,7 +107,7 @@ def read_project_version() -> str:
 SERVER_VERSION = read_project_version()
 CORRESPONDING_SOURCE_URL = (
     "https://github.com/yuska1114/integral-emulator/"
-    "archive/refs/tags/server-v0.2.0-beta.zip"
+    f"archive/refs/tags/server-v{SERVER_VERSION}.zip"
 )
 
 GSC_ROOM_BASE_PORT = 25100
@@ -311,6 +312,14 @@ class LeagueApplication:
             "integral_emulator_request_context", default=None
         )
         self.admin_password = os.environ.get("INTEGRAL_EMULATOR_ADMIN_PASSWORD", "")
+        self.corresponding_source_url = os.environ.get(
+            "INTEGRAL_EMULATOR_CORRESPONDING_SOURCE_URL", CORRESPONDING_SOURCE_URL
+        ).strip()
+        source_url = urlparse(self.corresponding_source_url)
+        if (source_url.scheme != "https" or not source_url.hostname
+                or source_url.username or source_url.password or source_url.fragment
+                or any(c.isspace() for c in self.corresponding_source_url)):
+            raise ValidationError("corresponding source URL must be an HTTPS URL without credentials")
         self.public_base_path = normalized_public_base_path(
             os.environ.get("INTEGRAL_EMULATOR_PUBLIC_BASE_PATH", "")
         )
@@ -660,7 +669,7 @@ class LeagueApplication:
             return {
                 "ok": True,
                 "server_version": SERVER_VERSION,
-                "corresponding_source_url": CORRESPONDING_SOURCE_URL,
+                "corresponding_source_url": self.corresponding_source_url,
             }
         if method == "GET" and segments == ["time"]:
             now = datetime.now(timezone.utc)
@@ -2329,6 +2338,13 @@ class LeagueApplication:
 
     def reconcile_gb_runtime_fixed_host_trade(self, session_id: str):
         """Finish an acknowledged Trade pair, including restart recovery."""
+        # Both receipts and GET manifest may reach the same durable pair journal
+        # concurrently. Serialize the existing validation/commit sequence across
+        # threads/processes rather than leaking CAS failures to Desktop parents.
+        with self.storage.exclusive_lock("gb-runtime-fixed-host-finalize"):
+            return self._reconcile_gb_runtime_fixed_host_trade_locked(session_id)
+
+    def _reconcile_gb_runtime_fixed_host_trade_locked(self, session_id: str):
         control = self.gb_runtime_fixed_host_sessions.get(session_id)
         manifest = control.manifest_object()
         if manifest.save_policy != "commit_pair" or not self.gb_runtime_fixed_host_sessions.ready_to_commit(session_id):
@@ -2966,6 +2982,26 @@ def create_handler(application: LeagueApplication) -> type[BaseHTTPRequestHandle
         def _dispatch(self, method: str) -> None:
             path = urlparse(self.path).path
             try:
+                if method == "GET" and path == "/pwa":
+                    self.send_response(HTTPStatus.TEMPORARY_REDIRECT)
+                    self.send_header("Location", f"{application.public_base_path}/pwa/")
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
+                if method == "GET" and path.startswith("/pwa/"):
+                    asset = pwa_asset(path)
+                    if asset is None:
+                        raise NotFoundError("PWA asset not found")
+                    content, content_type = asset
+                    self.send_response(HTTPStatus.OK)
+                    self.send_header("Content-Type", content_type)
+                    self.send_header("Content-Length", str(len(content)))
+                    self.send_header("Cache-Control", "no-cache")
+                    self.send_header("X-Content-Type-Options", "nosniff")
+                    self.send_header("Referrer-Policy", "no-referrer")
+                    self.end_headers()
+                    self.wfile.write(content)
+                    return
                 if method == "GET" and path == "/admin":
                     if self._admin_session_token() and self._has_admin_session():
                         self._send_html(

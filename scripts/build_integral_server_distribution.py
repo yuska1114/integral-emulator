@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 yuska (GitHub: @yuska1114)
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Build the source-only Ubuntu distribution for the standalone server."""
+"""Build the Ubuntu Server distribution; PWA is built and deployed independently."""
 
 from __future__ import annotations
 

@@ -7,6 +7,7 @@
 ## 起動と基本経路
 
 `GET /`は404を返します。管理画面は`/admin`からログインして使用してください。
+PWAクライアントはServerとは別に静的配信し、API/Gatewayと同じoriginを使用します。[PWAの起動・配布手順](../PWAClient/README.md)を参照してください。Server配布物にPWAは同梱しません。
 
 ソースツリーから開発用サーバーを起動する例です。
 
@@ -227,3 +228,7 @@ SQLiteが認証、ROOM、セッション、ROM／SAVメタデータの正本で�
 SAV本体は、SQLiteの管理情報と対応するサーバーストレージに保存します。
 
 本書は主要経路の概要に限定し、全リクエスト／レスポンススキーマは重複記載しません。
+
+## GB ROOM PWA
+
+PWA RemoteもGB fixed Hostの既存HTTP APIとBearer認証を使用します。APIにCORS許可や新しいチケット方式を追加していません。同一originに配置する独立WebSocket Gatewayが既存TCP/TLSへ変換します。GatewayはServer本体のAPIルートではありません。既存のFixed Host、再接続期限、Tradeの両receipt/fence/hash検証と両SAV確定を維持します。Gatewayの起動・TLS/Origin・制限は[PWA運用手順](../PWAClient/README.md#gatewayの起動)を参照してください。

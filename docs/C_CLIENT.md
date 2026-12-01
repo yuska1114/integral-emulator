@@ -429,3 +429,9 @@ make -C c_client media-h264-test
 
 N64 Runtime自体のビルドと検証については
 [../runtimes/n64/README.md](../runtimes/n64/README.md)を参照してください。
+
+## GB ROOMとPWA Client
+
+PWA Remoteを、既存のDesktop Fixed Hostと接続する追加実装があります。Desktopの接続経路とRuntimeは従来どおりです。PWA側は別プロセスのWebSocket Gatewayを使用し、DesktopにWebSocket対応を要求しません。起動と接続条件は[PWA運用手順](../PWAClient/README.md#gb-roomhost--remote)を参照してください。
+
+PWA Hostから既存Desktop Remoteへの接続も追加しました。Hostは既存Fixed Host Runtime/Link EngineをWASMで実行し、H.264/ADPCM・入力ACK・終了結果を既存wire形式で送信します。Tradeの候補SAV・Remote receiptは従来の親Client用APIで確定します。DesktopのバイナリーやTCP/TLS接続経路の追加変更は不要です。ブラウザー側のH.264対応と実機の制限は[PWA運用手順](../PWAClient/README.md)を参照してください。

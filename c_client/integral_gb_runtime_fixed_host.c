@@ -6,6 +6,7 @@
 #include "n64_runtime_media_stream.h"
 #include "sdl_text.h"
 #include "gb_runtime_fixed_host_runtime.h"
+#include "gb_runtime_fixed_host_terminal.h"
 #include "gb_runtime_fixed_host_product_runtime.h"
 #include "gb_runtime_fixed_host_scheduler.h"
 #include "gb_runtime_fixed_host_snapshot_ipc.h"
@@ -359,22 +360,6 @@ static bool send_result(const Options *options, IntegralGBRuntimeFixedHostResult
     }
     integral_gb_runtime_fixed_host_result_release(result);
     return false;
-}
-
-static void gb_runtime_fixed_host_terminal_digest(
-    const IntegralGBRuntimeLinkSnapshot *snapshot, uint8_t digest[32])
-{
-    IntegralGBRuntimeContentSha256 hash;
-    uint8_t frame[8];
-    put_be64(frame, snapshot->logical_frame);
-    integral_gb_runtime_content_sha256_init(&hash);
-    integral_gb_runtime_content_sha256_update(&hash, "gb-runtime-fixed-host-terminal-v1", 22u);
-    integral_gb_runtime_content_sha256_update(&hash, frame, sizeof(frame));
-    integral_gb_runtime_content_sha256_update(&hash, snapshot->pair_sha256, 32u);
-    integral_gb_runtime_content_sha256_update(&hash, snapshot->battery_a_sha256, 32u);
-    integral_gb_runtime_content_sha256_update(&hash, snapshot->battery_b_sha256, 32u);
-    integral_gb_runtime_content_sha256_finish(&hash, digest);
-    integral_gb_runtime_secure_zero(&hash, sizeof(hash));
 }
 
 static ptrdiff_t file_read_callback(void *context, uint8_t *data, size_t size)

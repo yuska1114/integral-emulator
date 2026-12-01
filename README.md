@@ -14,6 +14,7 @@ INTEGRAL EMULATORは、オープンソースのGame Boyエミュレータです�
 | --- | --- |
 | `src/integral_emulator/` | Integral Serverおよび通信データ配信基盤 |
 | `c_client/` | デスクトップクライアント |
+| `PWAClient/` | Serverと別にビルド・静的配信するPWAクライアント（[起動・ビルド手順](PWAClient/README.md)） |
 | `runtimes/gb/` | GB Runtime |
 | `runtimes/n64/` | N64 Runtime |
 | `deploy/` | Integral Serverの導入・サービス設定 |

@@ -36,3 +36,7 @@ SameBoy、libmobile、N64 core・4 pluginの上流ライセンス原文は
 `LICENSES/third-party/`、同梱DLL・dylib・共有ライブラリの原文は
 `LICENSES/runtime-dependencies/`に収録します。個々の実ファイル名、
 コンポーネント名、ライセンス、原文の対応は`RUNTIME_DEPENDENCIES.md`に記載します。
+
+## GB ROOM WebSocket Gateway（任意依存）
+
+GB ROOM用GatewayはPython `websockets` 15.xを任意依存として使用します（BSD-3-Clause、https://github.com/python-websockets/websockets）。リポジトリにライブラリー本体は同梱していません。Gateway用venvに別途導入する場合は、その配布物のLICENSEを参照してください。通常のIntegral Server起動にはこの追加依存を要求しません。
