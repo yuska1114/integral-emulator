@@ -84,6 +84,33 @@ class MobileSessionApiV2Tests(unittest.TestCase):
                 [(expired_ms, session_id) for session_id in session_ids],
             )
 
+    def test_gb_and_mobile_heartbeats_extend_auth_without_changing_ownership(self):
+        for mobile in (False, True):
+            with self.subTest(mobile=mobile):
+                if mobile:
+                    session = self.create()["mobile_session"]
+                    path = f"/mobile-sessions/{session['id']}/heartbeat"
+                else:
+                    session = self.request("POST", "/game/start", {
+                        "execution_mode": "LOCAL_CLIENT", "save_ids": [self.slot["save_id"]],
+                    })["game_session"]
+                    path = "/game/heartbeat"
+                digest = hashlib.sha256(self.token.encode()).hexdigest()
+                at = int(datetime.now(timezone.utc).timestamp() * 1000)
+                with self.app.authority_database.transaction(write=True) as connection:
+                    connection.execute("UPDATE auth_sessions SET expires_at_ms = ? WHERE token_digest = ?",
+                                       (at + 1000, digest))
+                fence = {key: session[key] for key in ("game_session_id", "fencing_token")}
+                with patch.object(self.app.auth, "_now_ms", return_value=at):
+                    result = self.request("POST", path, fence)
+                renewed = result["mobile_session" if mobile else "game_session"]
+                for key, value in fence.items():
+                    self.assertEqual(renewed[key], value)
+                self.assertEqual(next(row for row in self.rows("auth_sessions")
+                                      if row["token_digest"] == digest)["expires_at_ms"],
+                                 at + 24 * 60 * 60 * 1000)
+                self.request("POST", f"/mobile-sessions/{session['id']}/cancel" if mobile else "/game/stop", fence)
+
     def test_mobile_scenarios_are_server_selected_and_bound_to_session(self):
         listed = self.request("POST", "/mobile-scenarios", {
             "save_id": self.slot["save_id"], "rom_id": self.slot["rom_id"],

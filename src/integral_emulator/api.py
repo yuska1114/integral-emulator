@@ -226,6 +226,7 @@ class RequestContext:
     username: str | None
     issued_at: str
     user: User | None = None
+    auth_expires_at: str | None = None
 
 
 @dataclass(frozen=True)
@@ -589,6 +590,10 @@ class LeagueApplication:
                 response = self._handle_request_unlocked(
                     method, path, body, bearer_token
                 )
+                if context.auth_session_id_digest and context.auth_expires_at:
+                    self.auth.record_successful_activity(
+                        context.auth_session_id_digest, context.auth_expires_at
+                    )
                 self.performance_metrics.record(
                     "request_phase",
                     f"{route_name}.domain",
@@ -606,12 +611,14 @@ class LeagueApplication:
 
     def build_request_context(self, bearer_token: str | None) -> RequestContext:
         session_id = None
+        auth_expires_at = None
         user = None
         server_id = self.default_server_id
         if bearer_token:
             session_token, user = self.auth.require_identity(bearer_token)
             server_id = self.normalize_server_id(session_token.server_id)
             session_id = hashlib.sha256(bearer_token.encode("utf-8")).hexdigest()
+            auth_expires_at = session_token.expires_at
         return RequestContext(
             request_id=secrets.token_urlsafe(12),
             server_id=server_id,
@@ -621,6 +628,7 @@ class LeagueApplication:
             username=user.username if user else None,
             issued_at=datetime.now(timezone.utc).isoformat(),
             user=user,
+            auth_expires_at=auth_expires_at,
         )
 
     @contextmanager
@@ -635,6 +643,7 @@ class LeagueApplication:
             username=current.username if current else None,
             issued_at=current.issued_at if current else datetime.now(timezone.utc).isoformat(),
             user=current.user if current else None,
+            auth_expires_at=current.auth_expires_at if current else None,
         )
         token = self._request_context.set(context)
         try:
