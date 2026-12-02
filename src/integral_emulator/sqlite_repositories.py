@@ -283,6 +283,42 @@ class SQLiteAuthRepository:
                 (revoked_at_ms or 1, token_digest),
             ).rowcount == 1
 
+    def extend_active_session(
+        self, token_digest: str, *, now_ms: int, expires_at_ms: int,
+        minimum_extension_ms: int,
+    ) -> bool:
+        """Extend successful activity without reviving or shortening a session."""
+        with self.database.transaction(write=True) as connection:
+            return connection.execute(
+                """
+                UPDATE auth_sessions
+                SET expires_at_ms = ?, last_access_at_ms = MAX(last_access_at_ms, ?)
+                WHERE token_digest = ? AND revoked_at_ms IS NULL
+                  AND expires_at_ms > ? AND expires_at_ms < ?
+                  AND expires_at_ms <= ?
+                  AND EXISTS (
+                      SELECT 1 FROM users
+                      WHERE users.user_id = auth_sessions.user_id
+                        AND users.status = 'active'
+                  )
+                """,
+                (expires_at_ms, now_ms, token_digest, now_ms, expires_at_ms,
+                 expires_at_ms - minimum_extension_ms),
+            ).rowcount == 1
+
+    def revoke_expired_session(self, token_digest: str, now_ms: int) -> bool:
+        # A request may have read the old deadline while another request was
+        # extending it. Never revoke that newly extended session from a stale read.
+        with self.database.transaction(write=True) as connection:
+            return connection.execute(
+                """
+                UPDATE auth_sessions SET revoked_at_ms = ?
+                WHERE token_digest = ? AND expires_at_ms <= ?
+                  AND revoked_at_ms IS NULL
+                """,
+                (now_ms, token_digest, now_ms),
+            ).rowcount == 1
+
     def delete_sessions_for_user(self, user_id: str, revoked_at_ms: int | None = None) -> int:
         with self.database.transaction(write=True) as connection:
             return connection.execute(

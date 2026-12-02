@@ -150,7 +150,8 @@ class SQLiteAuthService:
         session, user_data = identity
         now_ms = self._now_ms()
         if int(session["expires_at_ms"]) <= now_ms:
-            self.repository.delete_session(digest)
+            if not self.repository.revoke_expired_session(digest, now_ms):
+                return self.require_identity(token)
             raise AuthenticationError("token expired")
         if user_data.get("status") != "active":
             raise AuthenticationError("user is not active")
@@ -159,6 +160,24 @@ class SQLiteAuthService:
             self.repository.touch_session(digest, last_access_ms, now_ms)
             session["last_access_at_ms"] = now_ms
         return self._session_token(token, session), self._user(user_data)
+
+    def record_successful_activity(self, digest: str, observed_expiry: str) -> bool:
+        """Slide the deadline after a successful API, at most every five minutes.
+
+        The authenticated request supplies its already resolved identity. The
+        repository rechecks expiry, revocation and user status atomically, so
+        an in-flight request cannot restore a logged-out or expired token.
+        """
+        now_ms = self._now_ms()
+        new_expiry_ms = now_ms + int(self.token_ttl.total_seconds() * 1000)
+        previous_expiry_ms = self._epoch_ms(datetime.fromisoformat(observed_expiry))
+        interval_ms = int(TOKEN_TOUCH_INTERVAL.total_seconds() * 1000)
+        if new_expiry_ms - previous_expiry_ms < interval_ms:
+            return False
+        return self.repository.extend_active_session(
+            digest, now_ms=now_ms, expires_at_ms=new_expiry_ms,
+            minimum_extension_ms=interval_ms,
+        )
 
     def require_user(self, token: str) -> User:
         _session, user = self.require_identity(token)
