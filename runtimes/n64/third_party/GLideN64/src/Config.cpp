@@ -1,3 +1,9 @@
+/*
+ * Integral Emulator modification notice (2026-12-05):
+ * 2026-12-05: gliden64-implicit-shortcuts.patch:
+ *   Disable implicit key monitoring under the IntegralRuntime policy.
+ * Original upstream copyright and license notices follow unchanged.
+ */
 #ifdef OS_WINDOWS
 # include <windows.h>
 #else
@@ -12,6 +18,7 @@
 
 void Config::resetToDefaults()
 {
+	disableImplicitShortcuts = false;
 	version = CONFIG_VERSION_CURRENT;
 
 #if defined(PANDORA) || defined(VC)

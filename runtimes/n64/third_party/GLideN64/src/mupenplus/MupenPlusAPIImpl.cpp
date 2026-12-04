@@ -1,7 +1,9 @@
 /*
- * Integral Emulator modification notice (2026-09-30):
+ * Integral Emulator modification notice (2026-12-05):
  * 2026-09-26: gliden64-integral-game-viewport.patch:
  *   Capture the game viewport independently of window size.
+ * 2026-12-05: gliden64-implicit-shortcuts.patch:
+ *   Disable implicit key monitoring under the IntegralRuntime policy.
  * Original upstream copyright and license notices follow unchanged.
  */
 #include "GLideN64_mupenplus.h"
@@ -31,6 +33,7 @@ ptr_ConfigSetDefaultBool   ConfigSetDefaultBool = nullptr;
 ptr_ConfigSetDefaultString ConfigSetDefaultString = nullptr;
 ptr_ConfigGetParamInt      ConfigGetParamInt = nullptr;
 ptr_ConfigGetParamFloat    ConfigGetParamFloat = nullptr;
+ptr_ConfigGetParameter ConfigGetParameter = nullptr;
 ptr_ConfigGetParamBool     ConfigGetParamBool = nullptr;
 ptr_ConfigGetParamString   ConfigGetParamString = nullptr;
 ptr_ConfigExternalGetParameter ConfigExternalGetParameter = nullptr;
@@ -82,6 +85,7 @@ m64p_error PluginAPI::PluginStartup(m64p_dynlib_handle _CoreLibHandle, void* Con
 	ConfigSetDefaultString = (ptr_ConfigSetDefaultString)DLSYM(_CoreLibHandle, "ConfigSetDefaultString");
 	ConfigGetParamInt = (ptr_ConfigGetParamInt)DLSYM(_CoreLibHandle, "ConfigGetParamInt");
 	ConfigGetParamFloat = (ptr_ConfigGetParamFloat)DLSYM(_CoreLibHandle, "ConfigGetParamFloat");
+	ConfigGetParameter = (ptr_ConfigGetParameter)DLSYM(_CoreLibHandle, "ConfigGetParameter");
 	ConfigGetParamBool = (ptr_ConfigGetParamBool)DLSYM(_CoreLibHandle, "ConfigGetParamBool");
 	ConfigGetParamString = (ptr_ConfigGetParamString)DLSYM(_CoreLibHandle, "ConfigGetParamString");
 	ConfigExternalGetParameter = (ptr_ConfigExternalGetParameter)DLSYM(_CoreLibHandle, "ConfigExternalGetParameter");

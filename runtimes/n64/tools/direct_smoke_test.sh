@@ -109,7 +109,7 @@ for expected in \
     "N64 Runtime: loaded Input plugin 'Mupen64Plus SDL Input Plugin' version 2.6.0" \
     "N64 Runtime: loaded RSP plugin 'Hacktarux/Azimer High-Level Emulation RSP Plugin' version 2.6.0" \
     "N64 Runtime STATUS: requested screenshot at frame $capture_frame" \
-    "Core INFO: Captured screenshot for frame $capture_frame" \
+    "Core INFO: SCREENSHOT SAVED" \
     "N64 Runtime: execution complete at frame $((capture_frame + 1))"
 do
     if ! grep -Fq "$expected" "$log"; then

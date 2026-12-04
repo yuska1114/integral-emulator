@@ -30,6 +30,8 @@ N64の`mupen64plus-core-current-rdram.patch`はIntegral独自の創作物では�
 
 ## C Clientバイナリ配布物
 
+N64の`mupen64plus-input-sdl-implicit-shortcuts.patch`と、GLideN64の収録ソースへ適用済みの`gliden64-implicit-shortcuts.patch`は、Integral専用の起動時方針で補助入力・独自ホットキーを無効化する変更です（2026-12-05、yuska）。パッチはGPL-2.0-or-laterで提供し、変更したファイルへ通知を追加しています。上流の著作権・ライセンス原文は維持し、適用順とhashを`THIRD_PARTY_LOCK.json`に記録します。
+
 C Client配布物では、第一者コードの条件をトップレベルの`LICENSE`と
 `LICENSE_SCOPE.md`に、GNUライセンス原文を`LICENSES/`直下に収録します。
 SameBoy、libmobile、N64 core・4 pluginの上流ライセンス原文は

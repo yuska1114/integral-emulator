@@ -4,6 +4,7 @@
 set -eu
 
 project_root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+rom=${N64_RUNTIME_TEST_ROM:-"$project_root/roms/m64p_test_rom.v64"}
 prefix="$project_root/build/prefix"
 root="$project_root/runtime/custom-input-test/$(date +%Y%m%d-%H%M%S)"
 config="$root/config"
@@ -28,7 +29,7 @@ esac
 save_dir="$root/save"
 mkdir -p "$config" "$hotkey_config" "$screenshots" "$save_dir"
 "$project_root/build/integral_n64_runtime_frontend" \
-    --rom "$project_root/roms/m64p_test_rom.v64" \
+    --rom "$rom" \
     --core "$core" \
     --config-dir "$config" \
     --data-dir "$prefix/share/mupen64plus" \
@@ -91,7 +92,7 @@ while [ "$i" -lt 27 ]; do
 done
 
 "$project_root/build/integral_n64_runtime_frontend" \
-    --rom "$project_root/roms/m64p_test_rom.v64" \
+    --rom "$rom" \
     --core "$core" \
     --config-dir "$hotkey_config" \
     --data-dir "$prefix/share/mupen64plus" \
@@ -116,9 +117,11 @@ grep -Fq 'SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, 0, "NO"' "$core_events"
 grep -Fq 'SDL_AtomicCAS(&l_stop_confirmation_state, 1, 2)' "$core_events"
 grep -Fq 'SDL_ShowMessageBox(&message, &button)' "$core_events"
 grep -Fq 'case SDL_WINDOWEVENT_CLOSE:' "$core_events"
-grep -Fq 'keysym == SDL_SCANCODE_ESCAPE' "$core_events"
-grep -Fq 'event->key.keysym.scancode == SDL_SCANCODE_ESCAPE' "$core_events"
-grep -Fq 'event->key.keysym.sym == SDLK_ESCAPE' "$core_events"
+grep -Fq 'else if (event_key_matches(keysym, kbdStop))' "$core_events"
+if grep -Eq '(keysym|scancode|sym)[[:space:]]*==[[:space:]]*(SDL_SCANCODE_ESCAPE|SDLK_ESCAPE)' "$core_events"; then
+    echo "Fixed Escape shortcut bypasses the explicit UTIL configuration" >&2
+    exit 1
+fi
 grep -Fq 'N64 Runtime: STOP confirmation requested' "$core_events"
 grep -Fq 'N64 Runtime: showing STOP confirmation dialog' "$core_events"
 grep -Fq 'event_process_stop_confirmation();' \
@@ -127,8 +130,8 @@ if grep -Fq 'STOP EMULATION?' "$core_events"; then
     echo "Core STOP confirmation unexpectedly depends on invisible OSD text" >&2
     exit 1
 fi
-if [ "$(grep -Fc 'request_stop_confirmation();' "$core_events")" -ne 7 ]; then
-    echo "Core STOP confirmation is not wired to Esc, mapped STOP, controller STOP, SDL_QUIT, and window close" >&2
+if [ "$(grep -Fc 'request_stop_confirmation();' "$core_events")" -ne 4 ]; then
+    echo "Core STOP confirmation is not wired to mapped STOP, controller STOP, SDL_QUIT, and window close" >&2
     exit 1
 fi
 

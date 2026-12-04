@@ -3,7 +3,7 @@
 C Clientは、ログイン、ROM登録、GB／N64の実行、ROOM参加、GB Mobile Mode、
 GB／N64 Runtimeの起動を行うデスクトップクライアントです。
 
-現行リリースは`0.4.0-beta`です。ログイン時の機械判定値と画面表記にも`0.4.0-beta`を使用します。
+現行バージョンは`0.4.1-beta`です。ログイン時の機械判定値と画面表記にも`0.4.1-beta`を使用します。
 `ASK SERVER ADMIN FOR SUPPORTED VERSION`が表示された場合は、管理者へ対応版を確認してください。
 
 ログインして使用する場合、ROM本体は各利用者のPCに置き、SAVはIntegral Serverを正本として管理します。
@@ -26,6 +26,11 @@ N64 MODEの1～4Pは`SETTINGS > N64 KEYS CONFIG`で設定できます。画面�
 LOCAL MODEなら`config/integral_client_local.conf`の`keys.n64_p2`～`keys.n64_p4`へ
 保存します。N64 MODEの4ポートはGB SLOTの有無にかかわらず有効です。
 N64で使用するゲームパッドはゲーム開始前に接続してください。起動後の初接続は対象外です。
+
+`0.4.1-beta`以降、同梱N64 RuntimeはIntegralが明示した通常入力と操作キーだけを使用します。
+入力プラグインの`,`／`.`によるPak・GBカートリッジ切替、右Ctrl／右Shiftによるスティック減衰、マウス補助キー、GLideN64独自のホットキーは無効です。
+これらのキーを通常ボタンへ割り当てた場合は、その通常操作が動きます。既存のUTIL／EMULATOR KEYSと描画設定、ROM・SAV指定は維持します。
+LOCAL MODE、ログイン後のN64 MODE、N64 ROOM Hostに共通して適用し、通信中のアナログ左右入力やSAV確定方式は変更しません。Frontendと同梱プラグインを一式で更新してください。
 ログイン後のROM REGISTERではROM1～ROM8の対象行を選び、Enterでサーバーへ登録します。
 F2はROMパス編集、F4は`roms/`内の一覧表示です。パス編集ではEnterで確定、Escで取消します。
 EXPORTは登録枠番号付きのSAV名で出力し、同名ROMの別枠も別ファイルになります。
