@@ -1,0 +1,97 @@
+# SPDX-FileCopyrightText: 2026 yuska (GitHub: @yuska1114)
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Materialized after the viewport patch and before the final change notices.
+--- a/src/Config.h
++++ b/src/Config.h
+@@ -16,6 +16,7 @@
+ 
+ struct Config
+ {
++	bool disableImplicitShortcuts;
+ 	u32 version;
+ 
+ 	std::string translationFile;
+--- a/src/Config.cpp
++++ b/src/Config.cpp
+@@ -12,6 +12,7 @@
+ 
+ void Config::resetToDefaults()
+ {
++	disableImplicitShortcuts = false;
+ 	version = CONFIG_VERSION_CURRENT;
+ 
+ #if defined(PANDORA) || defined(VC)
+--- a/src/VI.cpp
++++ b/src/VI.cpp
+@@ -105,6 +105,8 @@
+ 
+ static void checkHotkeys()
+ {
++	if (config.disableImplicitShortcuts)
++		return;
+ 	osal_keys_update_state();
+ 
+ 	if (osal_is_key_pressed(KEY_G, 0x0001)) {
+@@ -257,7 +259,8 @@
+ 	if (wnd.resizeWindow())
+ 		return;
+ 	wnd.saveScreenshot();
+-	g_debugger.checkDebugState();
++	if (!config.disableImplicitShortcuts)
++		g_debugger.checkDebugState();
+ 
+ 	checkHotkeys();
+ 
+--- a/src/mupenplus/Config_mupenplus.cpp
++++ b/src/mupenplus/Config_mupenplus.cpp
+@@ -96,6 +96,16 @@
+ 	return ASCII_TO_HID[pStr[0]];
+ }
+ 
++static bool integralDisableImplicitShortcuts()
++{
++	m64p_handle section = nullptr;
++	int disabled = 0;
++	return ConfigGetParameter != nullptr &&
++		ConfigOpenSection("IntegralRuntime", &section) == M64ERR_SUCCESS &&
++		ConfigGetParameter(section, "DisableImplicitShortcuts", M64TYPE_BOOL,
++			&disabled, sizeof(disabled)) == M64ERR_SUCCESS && disabled != 0;
++}
++
+ bool Config_SetDefault()
+ {
+ 	if (ConfigOpenSection("Video-General", &g_configVideoGeneral) != M64ERR_SUCCESS) {
+@@ -110,6 +120,7 @@
+ 	}
+ 
+ 	config.resetToDefaults();
++	config.disableImplicitShortcuts = integralDisableImplicitShortcuts();
+ 	// Set default values for "Video-General" section, if they are not set yet. Taken from RiceVideo
+ 	m64p_error res = ConfigSetDefaultBool(g_configVideoGeneral, "Fullscreen", config.video.fullscreen, "Use fullscreen mode if true or windowed mode if false.");
+ 	assert(res == M64ERR_SUCCESS);
+@@ -496,6 +507,7 @@
+ 
+ void Config_LoadConfig()
+ {
++	config.disableImplicitShortcuts = integralDisableImplicitShortcuts();
+ 	if (g_configVideoGeneral == nullptr || g_configVideoGliden64 == nullptr)
+ 		return;
+ 
+--- a/src/mupenplus/MupenPlusAPIImpl.cpp
++++ b/src/mupenplus/MupenPlusAPIImpl.cpp
+@@ -25,6 +25,7 @@
+ ptr_ConfigSetDefaultString ConfigSetDefaultString = nullptr;
+ ptr_ConfigGetParamInt      ConfigGetParamInt = nullptr;
+ ptr_ConfigGetParamFloat    ConfigGetParamFloat = nullptr;
++ptr_ConfigGetParameter ConfigGetParameter = nullptr;
+ ptr_ConfigGetParamBool     ConfigGetParamBool = nullptr;
+ ptr_ConfigGetParamString   ConfigGetParamString = nullptr;
+ ptr_ConfigExternalGetParameter ConfigExternalGetParameter = nullptr;
+@@ -76,6 +77,7 @@
+ 	ConfigSetDefaultString = (ptr_ConfigSetDefaultString)DLSYM(_CoreLibHandle, "ConfigSetDefaultString");
+ 	ConfigGetParamInt = (ptr_ConfigGetParamInt)DLSYM(_CoreLibHandle, "ConfigGetParamInt");
+ 	ConfigGetParamFloat = (ptr_ConfigGetParamFloat)DLSYM(_CoreLibHandle, "ConfigGetParamFloat");
++	ConfigGetParameter = (ptr_ConfigGetParameter)DLSYM(_CoreLibHandle, "ConfigGetParameter");
+ 	ConfigGetParamBool = (ptr_ConfigGetParamBool)DLSYM(_CoreLibHandle, "ConfigGetParamBool");
+ 	ConfigGetParamString = (ptr_ConfigGetParamString)DLSYM(_CoreLibHandle, "ConfigGetParamString");
+ 	ConfigExternalGetParameter = (ptr_ConfigExternalGetParameter)DLSYM(_CoreLibHandle, "ConfigExternalGetParameter");

@@ -197,6 +197,7 @@ echo "[2/6] Building SDL input plugin"
 export_source_tree mupen64plus-input-sdl "$input_build"
 apply_patch_once "$input_build" "$project_root/patches/mupen64plus-input-sdl-physical-scancode.patch"
 apply_patch_once "$input_build" "$project_root/patches/mupen64plus-input-sdl-remote-controller2.patch"
+apply_patch_once "$input_build" "$project_root/patches/mupen64plus-input-sdl-implicit-shortcuts.patch"
 apply_patch_once "$input_build" "$project_root/patches/mupen64plus-input-sdl-integral-change-notices.patch"
 make -C "$input_build/projects/unix" -j"$jobs" \
     $make_uname \
@@ -226,6 +227,7 @@ cmake -S "$project_root/third_party/GLideN64/src" \
     -DCMAKE_INSTALL_PREFIX="$prefix" \
     -DMUPENPLUSAPI=ON \
     -DMUPENPLUSAPI_GLIDENUI=OFF \
+    -DDEBUG_DUMP=OFF \
     -DNOHQ=ON \
     -DUSE_SYSTEM_LIBS=ON
 cmake --build "$gliden64_build" --parallel "$jobs"

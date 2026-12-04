@@ -1,4 +1,4 @@
-INTEGRAL EMULATOR C CLIENT 0.4.0-beta
+INTEGRAL EMULATOR C CLIENT 0.4.1-beta
 Linux／Windows／macOS 配布版
 
 このREADMEは、Linux版、Windows版、macOS版で共通です。

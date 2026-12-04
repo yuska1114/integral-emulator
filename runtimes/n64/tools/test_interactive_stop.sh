@@ -4,6 +4,7 @@
 set -eu
 
 project_root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+rom=${N64_RUNTIME_TEST_ROM:-"$project_root/roms/m64p_test_rom.v64"}
 prefix="$project_root/build/prefix"
 frontend="$project_root/build/integral_n64_runtime_frontend"
 root="$project_root/runtime/interactive-stop-test/$(date +%Y%m%d-%H%M%S)"
@@ -31,7 +32,7 @@ esac
 
 mkdir -p "$root/config" "$root/screenshots"
 "$frontend" \
-    --rom "$project_root/roms/m64p_test_rom.v64" \
+    --rom "$rom" \
     --core "$core" \
     --config-dir "$root/config" \
     --data-dir "$prefix/share/mupen64plus" \

@@ -190,8 +190,14 @@
         {
           "license": "GPL-2.0-or-later",
           "order": 3,
+          "path": "runtimes/n64/patches/mupen64plus-input-sdl-implicit-shortcuts.patch",
+          "sha256": "b4b6101fa6c63e8e734c49ededa164b9a4112add39dbe86155a9f9aee603aff9"
+        },
+        {
+          "license": "GPL-2.0-or-later",
+          "order": 4,
           "path": "runtimes/n64/patches/mupen64plus-input-sdl-integral-change-notices.patch",
-          "sha256": "a935f2092a894aee846c7f5fab492a088fa801b051e08296bf6bbc905e6d89e3"
+          "sha256": "2e536fb461358041595ce29cf07b767a754f68f242c74b5f5772fcede2419897"
         }
       ],
       "component": "mupen64plus-input-sdl",
@@ -315,12 +321,18 @@
         {
           "license": "GPL-2.0-or-later",
           "order": 2,
+          "path": "runtimes/n64/patches/gliden64-implicit-shortcuts.patch",
+          "sha256": "7001d3809fe446d291666f0d0416469188407e5b0a35b458c542d60e921bda25"
+        },
+        {
+          "license": "GPL-2.0-or-later",
+          "order": 3,
           "path": "runtimes/n64/patches/gliden64-integral-change-notices.patch",
-          "sha256": "53da638ce4c3a7661fb7268dd93a783b31484c2f49bafbdd1d3a13366eb4f4c1"
+          "sha256": "d0d054a3f9cb43d8a0c56de5658292f3c619b5b05e2f2d4b17bee3bc49ad7795"
         }
       ],
       "public_source_file_count": 515,
-      "public_source_tree_sha256": "a68b0c9de07e2c47f94eb4ca05348354453c4ef257d5b1268e9bd7f526f0604e",
+      "public_source_tree_sha256": "0cdffbc6e828031e3fda5834844e3a77a721ff29d9a93dec37e9ddfb66a34d5f",
       "source_path": "runtimes/n64/third_party/GLideN64",
       "upstream_archive_sha256": "e13ec39ec21e7f6b009803caf3608674d160823b637fd5d964ed4ae215646b44",
       "upstream_archive_url": "https://codeload.github.com/gonetz/GLideN64/tar.gz/7c8cc44f92437a298c21b4262f48f83effb4d05d",
@@ -330,7 +342,7 @@
       "upstream_tree_oid": "5bdcd12c400044eb1363e7981448e3de37174a69",
       "upstream_tree_sha256": "c3f4a331ed1f8ce8f6275b289578899463159c33f1d3c018bf6ee9676297507e",
       "vendored_file_count": 531,
-      "vendored_tree_sha256": "478a8bb5827eb36bf77e3d4ff1a142e21578b96f1c3a13028f0fca8db984bdc7"
+      "vendored_tree_sha256": "f9fd2da524835b97988bbc043ec4d73a65e02bffebfb739e1b0785e48f51684d"
     }
   ],
   "digest_algorithm": "sha256-mode-path-content-v1",

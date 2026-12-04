@@ -27,6 +27,16 @@ N64 ROOMのTransfer Pak GB SAV・RTCは匿名パイプで受け取り、メモ�
 
 キーボード操作にはSDLの物理キー位置を使用し、OSで選択中の入力方式や入力ソースは変更しません。
 
+Integral Frontendは、入力・映像プラグインの初期化前に`IntegralRuntime.DisableImplicitShortcuts=True`を毎回設定します。
+同梱SDL入力プラグインでは4ポートすべてのPak切替、GBカートリッジ抜き差し、右Ctrl／右Shiftによるスティック減衰、マウス補助キーを無効にします。
+同梱GLideN64は独自ホットキーのOS監視を行いません。保存済みの補助割当や描画設定は削除せず、通常ボタンへ割り当てた同じキーと、Integralの明示的なUTIL／EMULATOR KEYSは維持します。
+LOCAL MODE、ログイン後のN64 MODE、N64 ROOM Hostで共通です。Remoteの18ビット入力は変更せず、変換後のN64補助ビットだけを除きます。
+他のFrontendではこの方針を指定しなければ従来互換です。任意指定の外部プラグインまで対応する保証はありません。
+
+`make implicit-shortcuts-test`は実ロードした入力プラグイン、SDLのキー状態・コア通知・仮想ゲームパッド、4ポート、再初期化、AUTO設定、Remoteのアナログ入力を検査します。
+マウス経路は本番プラグインの`GetKeys()`を決定的なSDL入力源で実行し、映像経路は本番の設定読込・ホットキー関数本体をOS監視のテスト用代替実装で実行します。
+OSのウィンドウシステムや実ROMでの操作確認をこれらのテストだけで代替したものではありません。ReleaseのGLideN64は`DEBUG_DUMP=OFF`でビルドします。
+
 ## macOS
 
 Apple Silicon Macでは、Xcode Command Line ToolsとHomebrewの依存パッケージが必要です。

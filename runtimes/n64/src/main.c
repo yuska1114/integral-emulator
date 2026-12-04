@@ -862,12 +862,21 @@ static bool configure_transfer_paks(Frontend *frontend)
     return true;
 }
 
-static bool configure_controllers(Frontend *frontend)
+static bool configure_runtime_input_policy(Frontend *frontend)
 {
     m64p_handle runtime_section = NULL;
     int local_four_ports = frontend->options.remote_input_file == NULL;
+    int disable_implicit_shortcuts = 1;
     if (frontend->core.config_open_section("IntegralRuntime", &runtime_section) != M64ERR_SUCCESS ||
-        !set_parameter(frontend, runtime_section, "LocalFourPorts", M64TYPE_BOOL, &local_four_ports)) return false;
+        !set_parameter(frontend, runtime_section, "LocalFourPorts", M64TYPE_BOOL, &local_four_ports) ||
+        !set_parameter(frontend, runtime_section, "DisableImplicitShortcuts", M64TYPE_BOOL,
+                       &disable_implicit_shortcuts)) return false;
+    printf("N64 Runtime: implicit shortcuts disabled\n");
+    return true;
+}
+
+static bool configure_controllers(Frontend *frontend)
+{
     int controller;
     for (controller = 0; controller < 4; ++controller) {
         char section_name[32];
@@ -1056,6 +1065,8 @@ static int run_frontend(Frontend *frontend)
         return 3;
     }
     frontend->core_started = true;
+    /* Plugins read the policy in PluginStartup, before controller setup. */
+    if (!configure_runtime_input_policy(frontend)) return 4;
     if (!configure_core(frontend)) return 4;
     if (!configure_emulator_hotkeys(frontend)) return 4;
     if (frontend->options.transfer_sav_session != NULL) {

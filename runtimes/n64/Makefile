@@ -41,6 +41,15 @@ endif
 
 all: frontend
 
+.PHONY: implicit-shortcuts-test
+build/test-implicit-input-plugin$(EXEEXT): tests/implicit_input_plugin_test.c | source-stack
+	mkdir -p build
+	$(CC) $(N64_RUNTIME_CPPFLAGS) $(N64_RUNTIME_CFLAGS) $< \
+		-o $@ $(N64_RUNTIME_EXPORT_LDFLAGS) $(N64_RUNTIME_LDLIBS)
+
+implicit-shortcuts-test: build/test-implicit-input-plugin$(EXEEXT)
+	sh tools/test_implicit_shortcuts.sh
+
 ai-context:
 	sh tools/build_ai_context_bundle.sh
 

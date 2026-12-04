@@ -1,3 +1,9 @@
+/*
+ * Integral Emulator modification notice (2026-12-05):
+ * 2026-12-05: gliden64-implicit-shortcuts.patch:
+ *   Disable implicit key monitoring under the IntegralRuntime policy.
+ * Original upstream copyright and license notices follow unchanged.
+ */
 #ifndef CONFIG_H
 #define CONFIG_H
 
@@ -16,6 +22,7 @@ const u32 gc_uMegabyte = 1024U * 1024U;
 
 struct Config
 {
+	bool disableImplicitShortcuts;
 	u32 version;
 
 	std::string translationFile;
