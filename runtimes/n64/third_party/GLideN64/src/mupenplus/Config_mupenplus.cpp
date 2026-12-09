@@ -1,3 +1,9 @@
+/*
+ * Integral Emulator modification notice (2026-12-05):
+ * 2026-12-05: gliden64-implicit-shortcuts.patch:
+ *   Disable implicit key monitoring under the IntegralRuntime policy.
+ * Original upstream copyright and license notices follow unchanged.
+ */
 #include "GLideN64_mupenplus.h"
 #include <assert.h>
 #include <errno.h>
@@ -96,6 +102,16 @@ u8 ASCIItoHID(const char * pStr) {
 	return ASCII_TO_HID[pStr[0]];
 }
 
+static bool integralDisableImplicitShortcuts()
+{
+	m64p_handle section = nullptr;
+	int disabled = 0;
+	return ConfigGetParameter != nullptr &&
+		ConfigOpenSection("IntegralRuntime", &section) == M64ERR_SUCCESS &&
+		ConfigGetParameter(section, "DisableImplicitShortcuts", M64TYPE_BOOL,
+			&disabled, sizeof(disabled)) == M64ERR_SUCCESS && disabled != 0;
+}
+
 bool Config_SetDefault()
 {
 	if (ConfigOpenSection("Video-General", &g_configVideoGeneral) != M64ERR_SUCCESS) {
@@ -110,6 +126,7 @@ bool Config_SetDefault()
 	}
 
 	config.resetToDefaults();
+	config.disableImplicitShortcuts = integralDisableImplicitShortcuts();
 	// Set default values for "Video-General" section, if they are not set yet. Taken from RiceVideo
 	m64p_error res = ConfigSetDefaultBool(g_configVideoGeneral, "Fullscreen", config.video.fullscreen, "Use fullscreen mode if true or windowed mode if false.");
 	assert(res == M64ERR_SUCCESS);
@@ -496,6 +513,7 @@ void Config_LoadCustomConfig()
 
 void Config_LoadConfig()
 {
+	config.disableImplicitShortcuts = integralDisableImplicitShortcuts();
 	if (g_configVideoGeneral == nullptr || g_configVideoGliden64 == nullptr)
 		return;
 

@@ -1,3 +1,9 @@
+/*
+ * Integral Emulator modification notice (2026-12-05):
+ * 2026-12-05: gliden64-implicit-shortcuts.patch:
+ *   Disable implicit key monitoring under the IntegralRuntime policy.
+ * Original upstream copyright and license notices follow unchanged.
+ */
 #include "GLideN64.h"
 #include <math.h>
 #include "Types.h"
@@ -105,6 +111,8 @@ void VI_UpdateSize()
 
 static void checkHotkeys()
 {
+	if (config.disableImplicitShortcuts)
+		return;
 	osal_keys_update_state();
 
 	if (osal_is_key_pressed(KEY_G, 0x0001)) {
@@ -257,7 +265,8 @@ void VI_UpdateScreen()
 	if (wnd.resizeWindow())
 		return;
 	wnd.saveScreenshot();
-	g_debugger.checkDebugState();
+	if (!config.disableImplicitShortcuts)
+		g_debugger.checkDebugState();
 
 	checkHotkeys();
 

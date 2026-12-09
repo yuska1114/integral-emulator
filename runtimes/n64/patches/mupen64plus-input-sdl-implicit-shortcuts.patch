@@ -1,0 +1,150 @@
+# SPDX-FileCopyrightText: 2026 yuska (GitHub: @yuska1114)
+# SPDX-License-Identifier: GPL-2.0-or-later
+--- a/src/plugin.c
++++ b/src/plugin.c
+@@ -93,6 +93,7 @@
+ static int l_PluginInit = 0;
+ static int l_joyWasInit = 0;
+ static int l_hapticWasInit = 0;
++static int l_disableImplicitShortcuts = 0;
+ 
+ static unsigned short button_bits[] = {
+     0x0001,  // R_DPAD
+@@ -175,6 +176,30 @@
+ static struct ff_effect ffweak[4];
+ #endif //__linux__
+ 
++/* Read again after each configuration load; another frontend remains opt-in. */
++static void load_integral_input_policy(void)
++{
++    m64p_handle section = NULL;
++    int disabled = 0;
++    int c, b;
++    l_disableImplicitShortcuts = 0;
++    if (ConfigOpenSection("IntegralRuntime", &section) == M64ERR_SUCCESS &&
++        ConfigGetParameter(section, "DisableImplicitShortcuts", M64TYPE_BOOL,
++                           &disabled, sizeof(disabled)) == M64ERR_SUCCESS)
++        l_disableImplicitShortcuts = disabled != 0;
++    if (!l_disableImplicitShortcuts)
++        return;
++    /* Clear every input source, not just the keyboard's comma/period keys.
++       Keep stored mappings intact; this policy only changes effective input. */
++    for (c = 0; c < 4; ++c) {
++        for (b = MEMPAK; b <= RUMBLEPAK; ++b) {
++            SButtonMap empty = { -1, SDL_SCANCODE_UNKNOWN, -1, 0, -1, -1, 0, -1 };
++            controller[c].button[b] = empty;
++        }
++        controller[c].buttons.Value &= ~0xc000U;
++    }
++}
++
+ /* Global functions */
+ void DebugMessage(int level, const char *message, ...)
+ {
+@@ -277,6 +302,7 @@
+ 
+     /* read plugin config from core config database, auto-config if necessary and update core database */
+     load_configuration(1);
++    load_integral_input_policy();
+ 
+     l_PluginInit = 1;
+     return M64ERR_SUCCESS;
+@@ -330,14 +356,14 @@
+     static int grabmouse = 1, grabtoggled = 0;
+ 
+     axis_max_val = 80;
+-    if (keystate[SDL_SCANCODE_RCTRL])
++    if (!l_disableImplicitShortcuts && keystate[SDL_SCANCODE_RCTRL])
+         axis_max_val -= 40;
+-    if (keystate[SDL_SCANCODE_RSHIFT])
++    if (!l_disableImplicitShortcuts && keystate[SDL_SCANCODE_RSHIFT])
+         axis_max_val -= 25;
+ 
+     for( c = 0; c < 4; c++ )
+     {
+-        for( b = 0; b < 16; b++ )
++        for( b = 0; b < (l_disableImplicitShortcuts ? 14 : 16); b++ )
+         {
+             if( controller[c].button[b].key == SDL_SCANCODE_UNKNOWN || ((int) controller[c].button[b].key) < 0)
+                 continue;
+@@ -373,7 +399,7 @@
+         }
+         if (controller[c].mouse)
+         {
+-            if (keystate[SDL_SCANCODE_LCTRL] && keystate[SDL_SCANCODE_LALT])
++            if (!l_disableImplicitShortcuts && keystate[SDL_SCANCODE_LCTRL] && keystate[SDL_SCANCODE_LALT])
+             {
+                 if (!grabtoggled)
+                 {
+@@ -563,9 +589,9 @@
+     
+     // attenuate maximum analog stick movement if right shift/control is pressed
+     axis_max_val = 80;
+-    if (myKeyState[SDL_SCANCODE_RCTRL])
++    if (!l_disableImplicitShortcuts && myKeyState[SDL_SCANCODE_RCTRL])
+         axis_max_val -= 40;
+-    if (myKeyState[SDL_SCANCODE_RSHIFT])
++    if (!l_disableImplicitShortcuts && myKeyState[SDL_SCANCODE_RSHIFT])
+         axis_max_val -= 25;
+ 
+     for ( b = 0; b < 4; ++b )
+@@ -586,7 +612,7 @@
+ 
+     if( controller[Control].device >= 0 )
+     {
+-        for( b = 0; b < 16; b++ )
++        for( b = 0; b < (l_disableImplicitShortcuts ? 14 : 16); b++ )
+         {
+             if( controller[Control].button[b].button >= 0 )
+                 if( SDL_JoystickGetButton( controller[Control].joystick, controller[Control].button[b].button ) )
+@@ -674,7 +700,7 @@
+ 
+     // process mouse events
+     mstate = SDL_GetMouseState( NULL, NULL );
+-    for( b = 0; b < 16; b++ )
++    for( b = 0; b < (l_disableImplicitShortcuts ? 14 : 16); b++ )
+     {
+         if( controller[Control].button[b].mouse < 1 )
+             continue;
+@@ -733,7 +759,7 @@
+             controller[Control].buttons.Y_AXIS = iY;
+ 
+             /* the mouse x/y values decay exponentially (returns to center), unless the left "Windows" key is held down */
+-            if (!myKeyState[SDL_SCANCODE_LGUI])
++            if (l_disableImplicitShortcuts || !myKeyState[SDL_SCANCODE_LGUI])
+             {
+                 mousex_residual = (mousex_residual * 224) / 256;
+                 mousey_residual = (mousey_residual * 224) / 256;
+@@ -764,12 +790,14 @@
+             }
+         }
+     }
++    if (l_disableImplicitShortcuts)
++        controller[Control].buttons.Value &= ~0xc000U;
+     *Keys = controller[Control].buttons;
+ 
+     /* handle mempack / rumblepak switching (only if rumble is active on joystick) */
+ #if SDL_VERSION_ATLEAST(2,0,0)
+ #if !SDL_VERSION_ATLEAST(2,0,18)
+-    if (controller[Control].event_joystick) {
++    if (!l_disableImplicitShortcuts && controller[Control].event_joystick) {
+         static unsigned int SwitchPackTime[4] = {0, 0, 0, 0}, SwitchPackType[4] = {0, 0, 0, 0};
+         if (controller[Control].buttons.Value & button_bits[14]) {
+             SwitchPackTime[Control] = SDL_GetTicks();         // time at which the 'switch pack' command was given
+@@ -793,7 +821,7 @@
+     }
+ #endif /* SDL_VERSION_ATLEAST(2,0,18) */
+ #elif __linux__
+-    if (controller[Control].event_joystick != 0)
++    if (!l_disableImplicitShortcuts && controller[Control].event_joystick != 0)
+     {
+         struct input_event play;
+         static unsigned int SwitchPackTime[4] = {0, 0, 0, 0}, SwitchPackType[4] = {0, 0, 0, 0};
+@@ -1042,6 +1070,7 @@
+ 
+     // read configuration
+     load_configuration(0);
++    load_integral_input_policy();
+ 
+     /* LOCAL exposes four N64 ports even when AUTO found no device. */
+     m64p_handle integral_section = NULL;
