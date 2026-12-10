@@ -1236,7 +1236,7 @@ void client_diagnostics_prepare_screen(AppState *state, int argc, char **argv)
                 copy_text(state->catalog.rom_slots[0].rom_path, sizeof(state->catalog.rom_slots[0].rom_path), "roms/sample_game.gbc");
                 copy_text(state->catalog.rom_slots[0].rom_id, sizeof(state->catalog.rom_slots[0].rom_id), "rom_test");
                 copy_text(state->catalog.rom_slots[0].save_id, sizeof(state->catalog.rom_slots[0].save_id), "save_test");
-                state->local.local_slot_indices[0] = 0;
+                state->local.mobile_slot_index = 0;
             }
             else if (strcmp(argv[i + 1], "n64_runtime") == 0) {
                 state->ui.screen = SCREEN_N64_RUNTIME;

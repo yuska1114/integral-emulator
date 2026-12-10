@@ -285,7 +285,7 @@ int scan_local_n64_rom_paths(const char *folder, char entries[][INTEGRAL_CONFIG_
 }
 
 void integral_rom_cycle_local(const IntegralConfigRomSlot *slots, int local_indices[2],
-    const char *config_path, char *status, size_t status_size, unsigned slot_index, int delta)
+    char *status, size_t status_size, unsigned slot_index, int delta)
 {
     if (slot_index >= 2) {
         return;
@@ -321,15 +321,6 @@ void integral_rom_cycle_local(const IntegralConfigRomSlot *slots, int local_indi
         next = 0;
     }
     local_indices[slot_index] = candidates[next];
-    IntegralConfigLocal local = {
-        .slot1_index = local_indices[0],
-        .slot2_index = local_indices[1],
-        .ir_off_delay_ticks = integral_config_ir_off_delay(config_path),
-    };
-    if (integral_config_save_local(config_path, &local) != 0) {
-        copy_text(status, status_size, "GB SLOT CONFIG SAVE FAILED");
-        return;
-    }
     snprintf(status,
              status_size,
              "SLOT%u SELECTED ROM%d",

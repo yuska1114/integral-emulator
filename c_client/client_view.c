@@ -229,7 +229,7 @@ static void format_local_slot_label(const AppState *state, unsigned local_slot, 
         snprintf(out, out_size, "%s EMPTY", label);
         return;
     }
-    snprintf(out, out_size, "%s ROM%d", label, state->local.local_slot_indices[local_slot] + 1);
+    snprintf(out, out_size, "%s ROM%d", label, (int)(slot - state->catalog.rom_slots) + 1);
 }
 
 

@@ -61,6 +61,12 @@ typedef struct IntegralConfigRomSlot {
     char save_id[INTEGRAL_CONFIG_ID_MAX];
 } IntegralConfigRomSlot;
 
+typedef struct IntegralConfigLaunchPresets {
+    IntegralConfigRomSlot gb[2];
+    IntegralConfigRomSlot mobile;
+    IntegralConfigRomSlot n64;
+} IntegralConfigLaunchPresets;
+
 int integral_config_load_login(const char *path, IntegralConfigLogin *login);
 int integral_config_save_login(const char *path, const IntegralConfigLogin *login);
 int integral_config_load_local(const char *path, IntegralConfigLocal *local);
@@ -79,5 +85,7 @@ int integral_config_load_rom_slots(const char *path, IntegralConfigRomSlot *slot
 int integral_config_save_rom_slots(const char *path, const IntegralConfigRomSlot *slots, size_t slot_count);
 int integral_config_load_n64_rom(const char *path, IntegralConfigRomSlot *slot);
 int integral_config_save_n64_rom(const char *path, const IntegralConfigRomSlot *slot);
+int integral_config_load_launch_presets(const char *path, IntegralConfigLaunchPresets *presets);
+int integral_config_save_launch_presets(const char *path, const IntegralConfigLaunchPresets *presets);
 
 #endif

@@ -462,6 +462,10 @@ $(BUILD_DIR)/client_room_test$(EXEEXT): client_room_test.c $(SOURCES) $(CLIENT_H
 n64-rom-preset-test: $(BUILD_DIR)/client_room_test$(EXEEXT)
 	test_binary="$(CURDIR)/$(BUILD_DIR)/client_room_test$(EXEEXT)"; work_dir=$$(mktemp -d) && SDL_VIDEODRIVER=dummy "$$test_binary" --n64-rom-preset "$$work_dir"
 
+.PHONY: game-rom-preset-test
+game-rom-preset-test: $(BUILD_DIR)/client_room_test$(EXEEXT)
+	test_binary="$(CURDIR)/$(BUILD_DIR)/client_room_test$(EXEEXT)"; work_dir=$$(mktemp -d) && SDL_VIDEODRIVER=dummy "$$test_binary" --game-rom-preset "$$work_dir"
+
 room-state-test: $(BUILD_DIR)/client_room_test$(EXEEXT)
 	./$(BUILD_DIR)/client_room_test$(EXEEXT)
 	SDL_VIDEODRIVER=dummy ./$(BUILD_DIR)/client_room_test$(EXEEXT) --focus-return

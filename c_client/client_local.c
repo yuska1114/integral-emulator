@@ -208,6 +208,45 @@ static void cycle_offline_n64_slot(AppState *state, unsigned selected, int delta
     free(entries);
 }
 
+static int registered_gb_preset_index(const AppState *state, const IntegralConfigRomSlot *previous)
+{
+    if (!previous->rom_id[0] || !previous->save_id[0]) return -1;
+    for (int i = 0; i < INTEGRAL_ROM_SLOTS; i++) {
+        const IntegralConfigRomSlot *slot = &state->catalog.rom_slots[i];
+        if (strcmp(previous->rom_id, slot->rom_id) == 0 &&
+            strcmp(previous->save_id, slot->save_id) == 0 && slot_is_supported_gb(slot)) return i;
+    }
+    return -1;
+}
+
+void init_gb_runtime_selection(AppState *state, bool mobile_mode)
+{
+    IntegralConfigLaunchPresets presets;
+    (void)integral_config_load_launch_presets(state->config_path, &presets);
+    if (mobile_mode) {
+        state->local.mobile_slot_index = registered_gb_preset_index(state, &presets.mobile);
+        return;
+    }
+    for (unsigned i = 0; i < 2; i++) {
+        if (state->ui.offline_local_mode) {
+            state->local.offline_rom_paths[i][0] = '\0';
+            IntegralConfigRomSlot candidate = {0};
+            char save[INTEGRAL_CONFIG_PATH_MAX];
+            if (offline_save_path(presets.gb[i].rom_path, candidate.rom_path, save) &&
+                slot_is_supported_gb(&candidate)) {
+                copy_text(state->local.offline_rom_paths[i], INTEGRAL_CONFIG_PATH_MAX, presets.gb[i].rom_path);
+            }
+        }
+        else state->local.local_slot_indices[i] = registered_gb_preset_index(state, &presets.gb[i]);
+    }
+    if (state->ui.offline_local_mode) {
+        if (!strcmp(state->local.offline_rom_paths[0], state->local.offline_rom_paths[1]))
+            state->local.offline_rom_paths[1][0] = '\0';
+    }
+    else if (state->local.local_slot_indices[0] == state->local.local_slot_indices[1])
+        state->local.local_slot_indices[1] = -1;
+}
+
 void init_n64_runtime_selection(AppState *state)
 {
     state->local.integral_n64_runtime_selected = 0;
@@ -259,7 +298,9 @@ const IntegralConfigRomSlot *registered_gb_slot_for_screen(const AppState *state
     if (local_slot >= 2) {
         return NULL;
     }
-    int index = state->local.local_slot_indices[local_slot];
+    int index = state->ui.screen == SCREEN_GB_MOBILE
+        ? (local_slot == 0 ? state->local.mobile_slot_index : -1)
+        : state->local.local_slot_indices[local_slot];
     if (index < 0 || index >= INTEGRAL_ROM_SLOTS || !slot_is_supported_gb(&state->catalog.rom_slots[index])) {
         return NULL;
     }
@@ -346,7 +387,13 @@ static void cycle_mobile_scenario(AppState *state, int delta)
 
 static void cycle_local_rom_slot(AppState *state, unsigned slot_index, int delta)
 {
-    integral_rom_cycle_local(state->catalog.rom_slots, state->local.local_slot_indices, state->config_path,
+    if (state->ui.screen == SCREEN_GB_MOBILE) {
+        int indices[2] = {state->local.mobile_slot_index, -1};
+        integral_rom_cycle_local(state->catalog.rom_slots, indices,
+            state->login.status, sizeof(state->login.status), 0, delta);
+        state->local.mobile_slot_index = indices[0];
+    }
+    else integral_rom_cycle_local(state->catalog.rom_slots, state->local.local_slot_indices,
         state->login.status, sizeof(state->login.status), slot_index, delta);
 }
 
@@ -436,11 +483,13 @@ void handle_play_game_mode_key(AppState *state, const SDL_KeyboardEvent *key)
             }
             if (state->local.play_game_mode_selected == 0) {
                 state->ui.screen = SCREEN_GB_MODE;
+                init_gb_runtime_selection(state, false);
                 state->local.gb_screen_selected = 0;
                 copy_text(state->login.status, sizeof(state->login.status), "GB MODE");
             }
             else if (state->local.play_game_mode_selected == 1) {
                 state->ui.screen = SCREEN_GB_MOBILE;
+                init_gb_runtime_selection(state, true);
                 state->local.gb_screen_selected = 0;
                 refresh_mobile_scenarios(state);
             }
@@ -467,16 +516,8 @@ static void clear_local_slot(AppState *state)
         snprintf(state->login.status, sizeof(state->login.status), "SLOT %u CLEARED", slot_index + 1);
         return;
     }
-    state->local.local_slot_indices[slot_index] = -1;
-    IntegralConfigLocal local = {
-        .slot1_index = state->local.local_slot_indices[0],
-        .slot2_index = state->local.local_slot_indices[1],
-        .ir_off_delay_ticks = integral_config_ir_off_delay(state->config_path),
-    };
-    if (integral_config_save_local(state->config_path, &local) != 0) {
-        copy_text(state->login.status, sizeof(state->login.status), "SLOT CLEAR SAVE FAILED");
-        return;
-    }
+    if (state->ui.screen == SCREEN_GB_MOBILE) state->local.mobile_slot_index = -1;
+    else state->local.local_slot_indices[slot_index] = -1;
     snprintf(state->login.status, sizeof(state->login.status), "SLOT %u CLEARED", slot_index + 1);
 }
 
@@ -838,6 +879,24 @@ static void remember_n64_runtime_rom(AppState *state, const IntegralConfigRomSlo
         client_log(state, "n64_rom_preset_save_failed", "");
 }
 
+static void remember_gb_runtime_roms(AppState *state, bool mobile_mode)
+{
+    IntegralConfigLaunchPresets presets;
+    (void)integral_config_load_launch_presets(state->config_path, &presets);
+    if (mobile_mode) presets.mobile = *registered_gb_slot_for_screen(state, 0);
+    else for (unsigned i = 0; i < 2; i++) {
+        memset(&presets.gb[i], 0, sizeof(presets.gb[i]));
+        if (state->ui.offline_local_mode)
+            copy_text(presets.gb[i].rom_path, sizeof(presets.gb[i].rom_path), state->local.offline_rom_paths[i]);
+        else {
+            const IntegralConfigRomSlot *slot = registered_gb_slot_for_screen(state, i);
+            if (slot) presets.gb[i] = *slot;
+        }
+    }
+    if (integral_config_save_launch_presets(state->config_path, &presets) != 0)
+        client_log(state, "gb_rom_preset_save_failed", "");
+}
+
 static void start_offline_n64_runtime(AppState *state)
 {
     clear_local_launch_notice(state);
@@ -1064,6 +1123,7 @@ static void start_local_gb_mobile(AppState *state)
     };
     state->local.local_starting = true;
     integral_gb_mobile_run(&request);
+    if (state->local.local_monitor) remember_gb_runtime_roms(state, true);
     state->local.local_starting = false;
 }
 
@@ -1182,10 +1242,16 @@ static void start_offline_gb_runtime(AppState *state)
     };
     integral_gb_offline_start(&launch, &state->local.local_monitor,
                               state->login.status, sizeof(state->login.status));
+    if (state->local.local_monitor) remember_gb_runtime_roms(state, false);
 }
 
 static void start_local_gb_runtime(AppState *state)
 {
+    clear_local_launch_notice(state);
+    if (state->local.local_starting || state->local.local_monitor) {
+        copy_text(state->login.status, sizeof(state->login.status), "GAME ALREADY RUNNING");
+        return;
+    }
     const IntegralGbLocalRequest request = {
         .monitor_out = &state->local.local_monitor,
         .config_path = state->config_path,
@@ -1198,5 +1264,8 @@ static void start_local_gb_runtime(AppState *state)
         .recover = gb_local_recover, .download = gb_local_download,
         .rtc = gb_local_rtc, .window_size = gb_local_game_window, .log = client_operation_log,
     };
+    state->local.local_starting = true;
     integral_gb_local_run(&request);
+    if (state->local.local_monitor) remember_gb_runtime_roms(state, false);
+    state->local.local_starting = false;
 }

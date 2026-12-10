@@ -21,7 +21,7 @@ int scan_local_gb_rom_paths(const char *folder, char entries[][INTEGRAL_CONFIG_P
 int scan_local_n64_rom_paths(const char *folder, char entries[][INTEGRAL_CONFIG_PATH_MAX], unsigned capacity);
 
 void integral_rom_cycle_local(const IntegralConfigRomSlot *slots, int local_indices[2],
-    const char *config_path, char *status, size_t status_size, unsigned slot_index, int delta);
+    char *status, size_t status_size, unsigned slot_index, int delta);
 void integral_rom_cycle_n64(const IntegralConfigRomSlot *slots, int *n64_index,
     char *status, size_t status_size, int delta);
 void integral_rom_cycle_transfer(const IntegralConfigRomSlot *slots, int transfer_indices[4],
