@@ -12,6 +12,13 @@ h2 { font-size: 17px; font-weight: 400; margin-top: 28px; }
 .identity span { display: block; margin-bottom: 8px; }
 #status { font-family: system-ui, sans-serif; font-size: 14px; min-height: 24px; overflow-wrap: anywhere; line-height: 1.6; }
 #status.error { color: #f2ab98; }
+#login-progress { width: min(360px, calc(100vw - 40px)); padding: 28px; border: 1px solid #3b4d49; border-radius: 12px; background: #14181c; color: #e5ece6; text-align: center; }
+#login-progress::backdrop { background: #000a; }
+#login-progress h2 { margin: 18px 0 12px; font: 18px system-ui, sans-serif; }
+#login-progress p { margin: 0; font: 14px/1.7 system-ui, sans-serif; color: #a0b4c4; }
+.login-progress-spinner { display: inline-block; width: 28px; height: 28px; border: 3px solid #35413f; border-top-color: var(--green); border-radius: 50%; animation: login-progress-spin 1s linear infinite; }
+@keyframes login-progress-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .login-progress-spinner { animation: none; } }
 .screen { padding-top: 12px; }
 button, input, select { font: inherit; }
 button { color: #b8c7d0; background: #1b2327; border: 1px solid #3b4d49; border-radius: 4px; padding: 14px 16px; min-height: 48px; cursor: pointer; text-align: left; }
