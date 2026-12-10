@@ -77,5 +77,7 @@ void integral_keys_apply_defaults_for_missing(IntegralConfigKeys *keys);
 int integral_config_save_keys(const char *path, const IntegralConfigKeys *keys);
 int integral_config_load_rom_slots(const char *path, IntegralConfigRomSlot *slots, size_t slot_count);
 int integral_config_save_rom_slots(const char *path, const IntegralConfigRomSlot *slots, size_t slot_count);
+int integral_config_load_n64_rom(const char *path, IntegralConfigRomSlot *slot);
+int integral_config_save_n64_rom(const char *path, const IntegralConfigRomSlot *slot);
 
 #endif

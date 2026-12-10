@@ -211,14 +211,38 @@ static void cycle_offline_n64_slot(AppState *state, unsigned selected, int delta
 void init_n64_runtime_selection(AppState *state)
 {
     state->local.integral_n64_runtime_selected = 0;
+    IntegralConfigRomSlot previous;
+    (void)integral_config_load_n64_rom(state->config_path, &previous);
+    if (state->ui.offline_local_mode) {
+        state->local.offline_n64_rom_path[0] = '\0';
+        if (previous.rom_path[0] && !strstr(previous.rom_path, "../") &&
+            previous.rom_path[0] != '/' && !strchr(previous.rom_path, '\\')) {
+            IntegralConfigRomSlot candidate = {0};
+            int length = snprintf(candidate.rom_path, sizeof(candidate.rom_path),
+                                  "%s/%s", INTEGRAL_ROM_FOLDER, previous.rom_path);
+            if (length > 0 && (size_t)length < sizeof(candidate.rom_path) &&
+                slot_is_supported_n64(&candidate)) {
+                copy_text(state->local.offline_n64_rom_path,
+                          sizeof(state->local.offline_n64_rom_path), previous.rom_path);
+            }
+        }
+        return;
+    }
     state->local.integral_n64_runtime_n64_slot_index = -1;
     for (unsigned i = 0; i < 4; i++) {
         state->local.integral_n64_runtime_transfer_slot_indices[i] = -1;
     }
     for (int i = 0; i < INTEGRAL_ROM_SLOTS; i++) {
         if (slot_is_supported_n64(&state->catalog.rom_slots[i])) {
-            state->local.integral_n64_runtime_n64_slot_index = i;
-            break;
+            if (state->local.integral_n64_runtime_n64_slot_index < 0)
+                state->local.integral_n64_runtime_n64_slot_index = i;
+            const IntegralConfigRomSlot *slot = &state->catalog.rom_slots[i];
+            if (previous.rom_id[0] && previous.save_id[0] &&
+                strcmp(previous.rom_id, slot->rom_id) == 0 &&
+                strcmp(previous.save_id, slot->save_id) == 0) {
+                state->local.integral_n64_runtime_n64_slot_index = i;
+                break;
+            }
         }
     }
     for (unsigned i = 0; i < 2; i++) {
@@ -421,8 +445,7 @@ void handle_play_game_mode_key(AppState *state, const SDL_KeyboardEvent *key)
                 refresh_mobile_scenarios(state);
             }
             else {
-                if (state->ui.offline_local_mode) state->local.integral_n64_runtime_selected = 0;
-                else init_n64_runtime_selection(state);
+                init_n64_runtime_selection(state);
                 state->ui.screen = SCREEN_N64_RUNTIME;
                 copy_text(state->login.status, sizeof(state->login.status), "N64 MODE");
             }
@@ -809,6 +832,12 @@ static bool n64_local_paths(IntegralN64LocalPaths *paths)
         integral_runtime_frontend_access(paths->frontend) == 0;
 }
 
+static void remember_n64_runtime_rom(AppState *state, const IntegralConfigRomSlot *slot)
+{
+    if (integral_config_save_n64_rom(state->config_path, slot) != 0)
+        client_log(state, "n64_rom_preset_save_failed", "");
+}
+
 static void start_offline_n64_runtime(AppState *state)
 {
     clear_local_launch_notice(state);
@@ -922,6 +951,11 @@ static void start_offline_n64_runtime(AppState *state)
     state->local.local_starting = true;
     integral_n64_offline_start(&launch, &state->local.local_monitor,
                                state->login.status, sizeof(state->login.status));
+    if (state->local.local_monitor) {
+        IntegralConfigRomSlot previous = {0};
+        copy_text(previous.rom_path, sizeof(previous.rom_path), selected);
+        remember_n64_runtime_rom(state, &previous);
+    }
     state->local.local_starting = false;
 }
 
@@ -979,6 +1013,7 @@ static void start_local_n64_runtime(AppState *state)
     };
     state->local.local_starting = true;
     integral_n64_local_run(&request);
+    if (state->local.local_monitor) remember_n64_runtime_rom(state, request.slot);
     state->local.local_starting = false;
 }
 
