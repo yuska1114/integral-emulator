@@ -18,6 +18,7 @@ const sessionKey = "integral-pwa-session";
 const loginInfoKey = "integral-pwa-login-info";
 const updateReturnKey = "integral-pwa-update-return";
 let applicationUpdating = false;
+let automaticLoginPending = false;
 let server, user, scope, journal, slots = [], run = null, releaseTab;
 let screen = "login", fileAction = null;
 let resumeAfterMenu = false;
@@ -53,6 +54,10 @@ function message(text, error = false) {
   $("#game-message").classList.toggle("error", error);
   updateResumeOverlay();
 }
+function loginProgress(text) {
+  if (automaticLoginPending) $("#login-progress-message").textContent = text;
+}
+$("#login-progress").addEventListener("cancel", event => event.preventDefault());
 async function report(error) {
   emulator.pause();
   if(run?.record.mobile && error.mobileRuntimeError) run.record.mobile.runtimeFailed=true;
@@ -281,6 +286,7 @@ async function claimTab() {
   await claimed;
 }
 async function enterSession(identity) {
+  loginProgress("設定とROM一覧を読み込んでいます…");
   user = identity.user;
   scope = accountScope(server.baseURL, identity.server.id, user.id);
   try { await claimTab(); } catch (error) { user = null; throw error; }
@@ -514,6 +520,7 @@ async function recover(records) {
 async function recoverPending() {
   if (!journal || run || !navigator.onLine) return;
   const records=await journal.list(),seen=new Set();
+  if (records.length) loginProgress("SAVを同期中…");
   for (const record of records) {
     const group=record.groupID || record.key;
     if (seen.has(group)) continue;
@@ -616,6 +623,7 @@ $("#remember-login").onchange = () => {
 };
 $("#login-form").onsubmit = event => {
   event.preventDefault();
+  if (automaticLoginPending) return;
   const password = $("#password").value;
   const login = {baseURL: $("#server-url").value, username: $("#username").value.trim(), serverID: $("#server-id").value, remember: $("#remember-login").checked};
   $("#password").value = "";
@@ -900,12 +908,19 @@ async function initialize() {
   if (session && typeof session.baseURL === "string" && typeof session.token === "string") {
     $("#remember-login").checked = session.remember === true;
     server = new Server(session.baseURL, session.token);
+    automaticLoginPending = true;
+    loginProgress("ログイン状態を確認しています…");
+    $("#login-progress").showModal();
     try { await enterSession(await server.me()); }
     catch (error) {
       releaseTab?.(); releaseTab = null; user = null;
       if (error.status === 401) clearSession();
       show("login");
       throw error;
+    } finally {
+      automaticLoginPending = false;
+      $("#login-progress").close();
+      document.querySelector(`#${screen}-screen button:not(:disabled)`)?.focus({preventScroll: true});
     }
   }
   if (sessionStorage.getItem(updateReturnKey)) {
