@@ -33,6 +33,8 @@ Integral Frontendは、入力・映像プラグインの初期化前に`Integral
 LOCAL MODE、ログイン後のN64 MODE、N64 ROOM Hostで共通です。Remoteの18ビット入力は変更せず、変換後のN64補助ビットだけを除きます。
 他のFrontendではこの方針を指定しなければ従来互換です。任意指定の外部プラグインまで対応する保証はありません。
 
+リセットはSTOPと同じ遅延実行の確認ダイアログを使用します。NOが既定で、YESでのみ従来のソフトリセットを実行します。Integral Frontendは起動時に`CoreEvents.Integral Confirm Reset`を設定し、C Clientはアクティブな`.conf`の`reset.confirm`を`INTEGRAL_EMULATOR_CONFIRM_RESET`環境変数で子プロセスへ渡します。`0`で確認を省略し、未指定は確認有効です。
+
 `make implicit-shortcuts-test`は実ロードした入力プラグイン、SDLのキー状態・コア通知・仮想ゲームパッド、4ポート、再初期化、AUTO設定、Remoteのアナログ入力を検査します。
 マウス経路は本番プラグインの`GetKeys()`を決定的なSDL入力源で実行し、映像経路は本番の設定読込・ホットキー関数本体をOS監視のテスト用代替実装で実行します。
 OSのウィンドウシステムや実ROMでの操作確認をこれらのテストだけで代替したものではありません。ReleaseのGLideN64は`DEBUG_DUMP=OFF`でビルドします。

@@ -27,6 +27,9 @@ LOCAL MODEなら`config/integral_client_local.conf`の`keys.n64_p2`～`keys.n64_
 保存します。N64 MODEの4ポートはGB SLOTの有無にかかわらず有効です。
 N64で使用するゲームパッドはゲーム開始前に接続してください。起動後の初接続は対象外です。
 
+GB MODE（1／2 SLOT）・MOBILE MODE・N64 MODEのリセット操作は、ESCと同じ確認画面を表示します。初期選択はNOで、YESを選択して確定した場合だけリセットします。選択・確定・取消は各モードのESC確認と同じ操作です。
+確認を省略する場合は、使用するアカウントの`config/integral_client_<server_id>_<username>.conf`、またはLOCAL MODEの`config/integral_client_local.conf`に`reset.confirm=0`を設定してください。`reset.confirm=1`または未指定では確認が有効です。変更は次のゲーム起動時に反映されます。キー設定などを保存してもこの値は保持されます。
+
 GB MODE・MOBILE MODE・N64 MODEの開始画面では、モードごとに前回起動したROMを初期選択します。GB MODEはSLOT1・SLOT2の組み合わせを記憶し、1SLOTで起動した後のSLOT2は未選択になります。ログイン後はアカウント別のROM・SAV識別子、LOCAL MODEは`roms/`からの相対パスを設定へ記憶し、クライアントの再起動後も復元します。
 ROMの選択変更・クリアだけでは起動履歴を更新しません。Runtimeのプロセス起動処理が受理された時点で保存します。GB／MOBILEの履歴がない場合やROMが利用できない場合は未選択となります。N64は利用可能な先頭のROM、LOCAL MODEのN64は未選択へ戻ります。旧版のGBの選択値は、実際の起動履歴が不明なため引き継ぎません。
 

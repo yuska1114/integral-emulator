@@ -5,6 +5,9 @@ login.server_id=primary
 login.remember=0
 window.width=360
 window.height=360
+# Reset asks for confirmation by default. Set 0 in the active account/local .conf
+# to reset immediately. This setting is preserved when the Client saves options.
+reset.confirm=1
 # Account-specific settings are edited by the Client after login.
 # SETTINGS > OPTIONS controls gb.ir_off_delay_ticks (0..256, 8 MHz ticks; experimental)
 # and sgb=enable/disable.

@@ -277,6 +277,21 @@ int integral_config_sgb_enabled(const char *path)
     return enabled;
 }
 
+int integral_config_confirm_reset(const char *path)
+{
+    FILE *file = path ? fopen(path, "r") : NULL;
+    if (!file) return 1;
+    int enabled = 1;
+    char line[4096];
+    while (fgets(line, sizeof(line), file)) {
+        strip_newline(line);
+        if (strcmp(line, "reset.confirm=0") == 0) enabled = 0;
+        else if (strncmp(line, "reset.confirm=", 14) == 0) enabled = 1;
+    }
+    fclose(file);
+    return enabled;
+}
+
 static const char *launch_preset_names[] = {"gb.slot1", "gb.slot2", "mobile", "n64"};
 
 int integral_config_load_launch_presets(const char *path, IntegralConfigLaunchPresets *presets)
@@ -328,6 +343,7 @@ static int save_config_file(const char *path,
                             const IntegralConfigLaunchPresets *presets_override)
 {
     int sgb_enabled = sgb_override >= 0 ? (sgb_override != 0) : integral_config_sgb_enabled(path);
+    int confirm_reset = integral_config_confirm_reset(path);
     IntegralConfigLaunchPresets presets;
     if (presets_override) presets = *presets_override;
     else (void)integral_config_load_launch_presets(path, &presets);
@@ -344,6 +360,7 @@ static int save_config_file(const char *path,
 
     fprintf(file, "# INTEGRAL EMULATOR client config\n");
     fprintf(file, "sgb=%s\n", sgb_enabled ? "enable" : "disable");
+    fprintf(file, "reset.confirm=%d\n", confirm_reset);
     const IntegralConfigRomSlot *preset_slots[] = {&presets.gb[0], &presets.gb[1], &presets.mobile, &presets.n64};
     for (unsigned i = 0; i < 4; i++) {
         fprintf(file, "%s.last_rom_path=%s\n", launch_preset_names[i], preset_slots[i]->rom_path);

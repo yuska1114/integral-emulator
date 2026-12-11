@@ -290,6 +290,71 @@ int main(int argc, char **argv)
     CHECK(!integral_gb_runtime_input_router_take_speed_multiplier_changed(
               &mobile_input));
 
+    CHECK(SDL_setenv("INTEGRAL_EMULATOR_CONFIRM_RESET", "1", 1) == 0);
+    IntegralGBRuntimeInputRouter *reset_inputs[] = {&input, &mobile_input};
+    for (unsigned i = 0; i < 2; i++) {
+        IntegralGBRuntimeInputRouter *r = reset_inputs[i];
+        push_key(SDL_KEYDOWN, r->reset_key); push_key(SDL_KEYUP, r->reset_key);
+        CHECK(poll_window(window, r) == INTEGRAL_GB_RUNTIME_VIDEO_WINDOW_CONTINUE);
+        CHECK(!integral_gb_runtime_input_router_take_reset_request(r));
+        CHECK(integral_gb_runtime_video_window_render(window, &slot, NULL) == 0);
+        push_key(SDL_KEYDOWN, SDLK_RETURN); /* NO is the default. */
+        CHECK(poll_window(window, r) == INTEGRAL_GB_RUNTIME_VIDEO_WINDOW_CONTINUE);
+        CHECK(!integral_gb_runtime_input_router_take_reset_request(r));
+        push_key(SDL_KEYDOWN, r->reset_key); push_key(SDL_KEYUP, r->reset_key);
+        push_key(SDL_KEYDOWN, SDLK_ESCAPE);
+        CHECK(poll_window(window, r) == INTEGRAL_GB_RUNTIME_VIDEO_WINDOW_CONTINUE);
+        CHECK(!integral_gb_runtime_input_router_take_reset_request(r));
+        push_key(SDL_KEYDOWN, r->reset_key); push_key(SDL_KEYUP, r->reset_key);
+        push_key(SDL_KEYDOWN, SDLK_RIGHT); push_key(SDL_KEYDOWN, SDLK_RETURN);
+        CHECK(poll_window(window, r) == INTEGRAL_GB_RUNTIME_VIDEO_WINDOW_CONTINUE);
+        CHECK(integral_gb_runtime_input_router_take_reset_request(r));
+        CHECK(!integral_gb_runtime_input_router_take_reset_request(r));
+    }
+    IntegralGBRuntimeKeyConfig old_keys = input.slot1_keys;
+    SDL_Keycode old_reset = input.reset_key;
+    input.reset_key = integral_gb_runtime_key_config_key_from_name("PAD_Y");
+    input.slot1_keys.a = integral_gb_runtime_key_config_key_from_name("PAD_A");
+    input.slot1_keys.right = integral_gb_runtime_key_config_key_from_name("PAD_DPAD_RIGHT");
+    SDL_Event button_event = {0};
+    button_event.type = SDL_CONTROLLERBUTTONDOWN;
+    button_event.cbutton.button = SDL_CONTROLLER_BUTTON_Y;
+    CHECK(SDL_PushEvent(&button_event) == 1);
+    CHECK(poll_window(window, &input) == INTEGRAL_GB_RUNTIME_VIDEO_WINDOW_CONTINUE);
+    CHECK(!integral_gb_runtime_input_router_take_reset_request(&input));
+    push_key(SDL_KEYDOWN, SDLK_ESCAPE);
+    CHECK(poll_window(window, &input) == INTEGRAL_GB_RUNTIME_VIDEO_WINDOW_CONTINUE);
+    /* Holding Y cannot reopen after cancellation. */
+    CHECK(SDL_PushEvent(&button_event) == 1);
+    button_event.cbutton.button = SDL_CONTROLLER_BUTTON_DPAD_RIGHT;
+    CHECK(SDL_PushEvent(&button_event) == 1);
+    button_event.cbutton.button = SDL_CONTROLLER_BUTTON_A;
+    CHECK(SDL_PushEvent(&button_event) == 1);
+    CHECK(poll_window(window, &input) == INTEGRAL_GB_RUNTIME_VIDEO_WINDOW_CONTINUE);
+    CHECK(!integral_gb_runtime_input_router_take_reset_request(&input));
+    button_event.type = SDL_CONTROLLERBUTTONUP; button_event.cbutton.button = SDL_CONTROLLER_BUTTON_Y;
+    CHECK(SDL_PushEvent(&button_event) == 1);
+    button_event.type = SDL_CONTROLLERBUTTONDOWN;
+    CHECK(SDL_PushEvent(&button_event) == 1);
+    button_event.cbutton.button = SDL_CONTROLLER_BUTTON_DPAD_RIGHT;
+    CHECK(SDL_PushEvent(&button_event) == 1);
+    button_event.cbutton.button = SDL_CONTROLLER_BUTTON_A;
+    CHECK(SDL_PushEvent(&button_event) == 1);
+    CHECK(poll_window(window, &input) == INTEGRAL_GB_RUNTIME_VIDEO_WINDOW_CONTINUE);
+    CHECK(integral_gb_runtime_input_router_take_reset_request(&input));
+    button_event.type = SDL_CONTROLLERBUTTONUP; button_event.cbutton.button = SDL_CONTROLLER_BUTTON_Y;
+    CHECK(SDL_PushEvent(&button_event) == 1);
+    CHECK(poll_window(window, &input) == INTEGRAL_GB_RUNTIME_VIDEO_WINDOW_CONTINUE);
+    /* Finish the SDL poll cycle before changing this fixture's reset binding. */
+    CHECK(poll_window(window, &input) == INTEGRAL_GB_RUNTIME_VIDEO_WINDOW_CONTINUE);
+    input.slot1_keys = old_keys; input.reset_key = old_reset;
+    CHECK(SDL_setenv("INTEGRAL_EMULATOR_CONFIRM_RESET", "0", 1) == 0);
+    push_key(SDL_KEYDOWN, input.reset_key); push_key(SDL_KEYUP, input.reset_key);
+    CHECK(poll_window(window, &input) == INTEGRAL_GB_RUNTIME_VIDEO_WINDOW_CONTINUE);
+    CHECK(integral_gb_runtime_input_router_take_reset_request(&input));
+    CHECK(!integral_gb_runtime_input_router_take_reset_request(&input));
+    CHECK(SDL_setenv("INTEGRAL_EMULATOR_CONFIRM_RESET", "1", 1) == 0);
+
     push_key(SDL_KEYDOWN, integral_gb_runtime_key_config_fast_default());
     CHECK(poll_window(window, &input) == INTEGRAL_GB_RUNTIME_VIDEO_WINDOW_CONTINUE);
     CHECK(integral_gb_runtime_input_router_speed_multiplier(&input) == 1u);

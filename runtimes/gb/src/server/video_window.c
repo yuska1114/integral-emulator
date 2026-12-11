@@ -2,6 +2,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include "video_window.h"
 #include "../../../common/window_focus.h"
+#include "../../../common/reset_confirmation.h"
 
 #include <SDL.h>
 #include <stdio.h>
@@ -35,6 +36,8 @@ struct IntegralGBRuntimeVideoWindow {
     Uint32 speed_message_until_ms;
     bool return_confirm;
     bool return_confirm_yes;
+    bool reset_confirm;
+    bool reset_held;
 };
 
 static void set_layout(IntegralGBRuntimeVideoWindow *window, int width, int height)
@@ -359,7 +362,7 @@ static void render_textured_slots(IntegralGBRuntimeVideoWindow *window,
         SDL_Color text = {185, 205, 216, 255};
         SDL_Color selected = {86, 220, 150, 255};
         integral_gb_runtime_sdl_draw_text(window->renderer, panel.x + 10, panel.y + 18,
-                                          "RETURN TO MENU?", text_scale, title);
+                                          window->reset_confirm ? "RESET GAME?" : "RETURN TO MENU?", text_scale, title);
         integral_gb_runtime_sdl_draw_text(window->renderer,
                                 panel.x + 10,
                                 panel.y + panel.h - 32,
@@ -413,6 +416,8 @@ static void open_return_confirmation(IntegralGBRuntimeVideoWindow *window,
 {
     window->return_confirm = true;
     window->return_confirm_yes = false;
+    window->reset_confirm = false;
+    input_router->reset_requested = false;
     integral_gb_runtime_input_router_release_all(input_router);
 }
 
@@ -433,11 +438,15 @@ IntegralGBRuntimeVideoWindowPollResult integral_gb_runtime_video_window_poll(Int
     (void)slot2;
     SDL_Event event;
     while (SDL_PollEvent(&event)) {
+        bool reset_pressed = integral_gb_runtime_key_config_binding_rising(
+            input_router->reset_key, &event, &window->reset_held);
         if (event.type == SDL_CONTROLLERDEVICEADDED || event.type == SDL_JOYDEVICEADDED ||
             event.type == SDL_CONTROLLERDEVICEREMOVED || event.type == SDL_JOYDEVICEREMOVED) {
             integral_gb_runtime_key_config_handle_device_event(&event);
-            if (event.type == SDL_CONTROLLERDEVICEREMOVED || event.type == SDL_JOYDEVICEREMOVED)
+            if (event.type == SDL_CONTROLLERDEVICEREMOVED || event.type == SDL_JOYDEVICEREMOVED) {
+                window->reset_held = false;
                 integral_gb_runtime_input_router_release_all(input_router);
+            }
             continue;
         }
         if (event.type == SDL_QUIT ||
@@ -455,6 +464,7 @@ IntegralGBRuntimeVideoWindowPollResult integral_gb_runtime_video_window_poll(Int
                      event.window.event == SDL_WINDOWEVENT_MINIMIZED ||
                      event.window.event == SDL_WINDOWEVENT_HIDDEN) {
                 window->active = false;
+                window->reset_held = false;
                 integral_gb_runtime_input_router_release_all(input_router);
             }
         }
@@ -472,6 +482,7 @@ IntegralGBRuntimeVideoWindowPollResult integral_gb_runtime_video_window_poll(Int
             if (escape_pressed) {
                 window->return_confirm = false;
                 window->return_confirm_yes = false;
+                window->reset_confirm = false;
             }
             else if (left_right_pressed ||
                      (pressed && (menu_button & (INTEGRAL_GB_RUNTIME_BTN_LEFT |
@@ -481,9 +492,16 @@ IntegralGBRuntimeVideoWindowPollResult integral_gb_runtime_video_window_poll(Int
             else if (enter_pressed || (pressed && (menu_button & INTEGRAL_GB_RUNTIME_BTN_A))) {
                 if (window->return_confirm_yes) {
                     integral_gb_runtime_input_router_release_all(input_router);
+                    if (window->reset_confirm) {
+                        window->return_confirm = false;
+                        window->reset_confirm = false;
+                        input_router->reset_requested = true;
+                        return INTEGRAL_GB_RUNTIME_VIDEO_WINDOW_CONTINUE;
+                    }
                     return INTEGRAL_GB_RUNTIME_VIDEO_WINDOW_RETURN_MENU;
                 }
                 window->return_confirm = false;
+                window->reset_confirm = false;
             }
             integral_gb_runtime_input_router_release_all(input_router);
             continue;
@@ -493,6 +511,19 @@ IntegralGBRuntimeVideoWindowPollResult integral_gb_runtime_video_window_poll(Int
             open_return_confirmation(window, input_router);
             continue;
         }
+        if (reset_pressed) {
+            if (integral_reset_confirmation_enabled()) {
+                open_return_confirmation(window, input_router);
+                window->reset_confirm = true;
+            }
+            else input_router->reset_requested = true;
+            continue;
+        }
+        /* The reset binding belongs exclusively to the confirmation path,
+         * including releases/repeats, rather than the router's immediate reset. */
+        bool reset_binding_pressed = false;
+        if (integral_gb_runtime_key_config_binding_matches_event(input_router->reset_key, &event,
+                                                                 &reset_binding_pressed)) continue;
         if (!integral_gb_runtime_input_router_handle_event(input_router, &event)) {
             open_return_confirmation(window, input_router);
             continue;

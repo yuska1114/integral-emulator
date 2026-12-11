@@ -37,6 +37,7 @@
 #include "platform/thread.h"
 #include "remote_input.h"
 #include "remote_media_ipc.h"
+#include "../../common/reset_confirmation.h"
 
 #define INTEGRAL_N64_RUNTIME_FRONTEND_API_VERSION 0x020001
 #define INTEGRAL_N64_RUNTIME_EXPECTED_API_MAJOR 0x00020000
@@ -737,6 +738,8 @@ static bool configure_emulator_hotkeys(Frontend *frontend)
         fprintf(stderr, "N64 Runtime: failed to open CoreEvents configuration\n");
         return false;
     }
+    int confirm_reset = integral_reset_confirmation_enabled();
+    if (!set_parameter(frontend, section, "Integral Confirm Reset", M64TYPE_BOOL, &confirm_reset)) return false;
     for (i = 0; i < INTEGRAL_N64_RUNTIME_HOTKEY_COUNT; ++i) {
         const IntegralN64RuntimeHotkey *entry = &hotkeys.entries[i];
         char legacy_name[64];

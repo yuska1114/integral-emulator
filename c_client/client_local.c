@@ -11,6 +11,7 @@
 #include "client_file_io.h"
 #include "client_rom_catalog.h"
 #include "client_save_outbox.h"
+#include "../runtimes/common/reset_confirmation.h"
 #include "../runtimes/gb/src/server/slot.h"
 #include <stdbool.h>
 #include <ctype.h>
@@ -522,6 +523,14 @@ static void clear_local_slot(AppState *state)
 }
 
 
+static bool configure_reset_confirmation(AppState *state)
+{
+    if (SDL_setenv(INTEGRAL_RESET_CONFIRM_ENV,
+                   integral_config_confirm_reset(state->config_path) ? "1" : "0", 1) == 0) return true;
+    copy_text(state->login.status, sizeof(state->login.status), "RESET CONFIG APPLY FAILED");
+    return false;
+}
+
 void handle_gb_mode_key(AppState *state, const SDL_KeyboardEvent *key)
 {
     bool mobile_mode = state->ui.screen == SCREEN_GB_MOBILE;
@@ -565,6 +574,7 @@ void handle_gb_mode_key(AppState *state, const SDL_KeyboardEvent *key)
         case SDLK_RETURN:
         case SDLK_KP_ENTER:
             if (state->local.gb_screen_selected == 0) {
+                if (!configure_reset_confirmation(state)) break;
                 if (mobile_mode) {
                     start_local_gb_mobile(state);
                 }
@@ -637,6 +647,7 @@ void handle_n64_runtime_key(AppState *state, const SDL_KeyboardEvent *key)
         case SDLK_RETURN:
         case SDLK_KP_ENTER:
             if (state->local.integral_n64_runtime_selected == 0) {
+                if (!configure_reset_confirmation(state)) break;
                 if (state->ui.offline_local_mode) start_offline_n64_runtime(state);
                 else start_local_n64_runtime(state);
             }

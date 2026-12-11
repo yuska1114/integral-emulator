@@ -25,6 +25,7 @@ N64_RUNTIME_SOURCES = src/main.c src/platform/dynlib.c src/platform/thread.c \
 
 N64_RUNTIME_EXPORT_LDFLAGS = -Wl,-export_dynamic
 TRANSFER_PAK_HEADERS += src/transfer_pak/memory_session.h ../common/transfer_sav_ipc.h ../common/n64_transfer_memory.h
+TRANSFER_PAK_HEADERS += ../common/reset_confirmation.h
 
 ifeq ($(shell uname -s),Linux)
 N64_RUNTIME_EXPORT_LDFLAGS = -Wl,--export-dynamic
@@ -40,6 +41,10 @@ EXEEXT := .exe
 endif
 
 all: frontend
+
+.PHONY: reset-confirmation-test
+reset-confirmation-test: frontend
+	sh tools/test_reset_confirmation.sh
 
 .PHONY: implicit-shortcuts-test
 build/test-implicit-input-plugin$(EXEEXT): tests/implicit_input_plugin_test.c | source-stack
