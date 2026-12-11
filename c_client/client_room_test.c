@@ -5,6 +5,7 @@
 #include "client_runtime_support.h"
 #include "client_local.h"
 #include "client_save_outbox.h"
+#include "client_file_io.h"
 #include "../runtimes/n64/src/remote_media_ipc.h"
 #include "../runtimes/gb/src/common/key_config.h"
 /* Inspect the received-frame fixture and notice without a production test API. */
@@ -13,8 +14,10 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
+#include <sys/stat.h>
 #ifdef _WIN32
 #include <process.h>
+#include <direct.h>
 #else
 #include <sys/wait.h>
 #include <unistd.h>
@@ -22,9 +25,278 @@
 #include <errno.h>
 #endif
 
+static void write_preset_rom(const char *path)
+{
+    unsigned char bytes[0x40] = {0x80, 0x37, 0x12, 0x40};
+    memcpy(bytes + 0x20, "GENERIC N64", 11);
+    bytes[0x3e] = 'E';
+    assert(write_binary_file(path, bytes, sizeof(bytes)) == 0);
+}
+
+static int n64_rom_preset_test(const char *self, const char *directory)
+{
+#ifdef _WIN32
+    assert(_chdir(directory) == 0);
+#else
+    assert(chdir(directory) == 0);
+#endif
+    assert(SDL_Init(SDL_INIT_VIDEO) == 0);
+    assert(ensure_directory("roms") == 0 && ensure_directory("roms/nested") == 0);
+    write_preset_rom("roms/sample-a.z64");
+    write_preset_rom("roms/nested/sample-b.z64");
+    IntegralConfigRomSlot slots[INTEGRAL_CONFIG_ROM_SLOTS] = {0};
+    strcpy(slots[0].rom_path, "roms/sample-a.z64");
+    strcpy(slots[0].rom_id, "rom-a"); strcpy(slots[0].save_id, "save-a");
+    strcpy(slots[3].rom_path, "roms/nested/sample-b.z64");
+    strcpy(slots[3].rom_id, "rom-b"); strcpy(slots[3].save_id, "save-b");
+    slots[5] = slots[3]; strcpy(slots[5].save_id, "save-b-other");
+    assert(integral_config_save_rom_slots("user-a.conf", slots, INTEGRAL_CONFIG_ROM_SLOTS) == 0);
+    assert(integral_config_save_n64_rom("user-a.conf", &slots[3]) == 0);
+    IntegralConfigKeys keys;
+    integral_keys_defaults(&keys);
+    strcpy(keys.fast, "G");
+    IntegralConfigLogin login = {.remember = 1};
+    strcpy(login.server, "https://example.invalid"); strcpy(login.username, "user-a");
+    IntegralConfigLocal local = {.slot1_index = -1, .slot2_index = -1, .ir_off_delay_ticks = 17};
+    IntegralConfigWindow window = {.width = 720, .height = 480};
+    assert(integral_config_save_keys("user-a.conf", &keys) == 0);
+    assert(integral_config_save_login("user-a.conf", &login) == 0);
+    assert(integral_config_save_local("user-a.conf", &local) == 0);
+    assert(integral_config_save_window("user-a.conf", &window) == 0);
+    assert(integral_config_save_sgb("user-a.conf", 0) == 0);
+    assert(integral_config_save_rom_slots("user-a.conf", slots, INTEGRAL_CONFIG_ROM_SLOTS) == 0);
+    IntegralConfigRomSlot previous;
+    assert(integral_config_load_n64_rom("user-a.conf", &previous) == 0);
+    assert(memcmp(&previous, &slots[3], sizeof(previous)) == 0);
+    assert(integral_config_save_n64_rom("user-a.conf", &previous) == 0);
+    AppState app;
+    app_state_init(&app, "user-a.conf");
+    load_active_user_config(&app);
+    assert(app.local.integral_n64_runtime_n64_slot_index == 3);
+    assert(!strcmp(app.keys.fast, "G") && app.ui.window_width == 720 && app.ui.window_height == 480);
+    assert(integral_config_ir_off_delay(app.config_path) == 17 && !integral_config_sgb_enabled(app.config_path));
+    IntegralConfigLogin stored_login;
+    assert(integral_config_load_login(app.config_path, &stored_login) == 0);
+    assert(stored_login.remember && !strcmp(stored_login.username, "user-a"));
+    SDL_KeyboardEvent enter = {0}; enter.keysym.sym = SDLK_RETURN;
+    app.local.play_game_mode_selected = 2;
+    app.local.integral_n64_runtime_n64_slot_index = 0;
+    handle_play_game_mode_key(&app, &enter);
+    assert(app.ui.screen == SCREEN_N64_RUNTIME && app.local.integral_n64_runtime_n64_slot_index == 3);
+    /* Identity follows a moved slot and distinguishes multiple SAVs of one ROM. */
+    app.catalog.rom_slots[7] = app.catalog.rom_slots[3];
+    memset(&app.catalog.rom_slots[3], 0, sizeof(slots[3]));
+    init_n64_runtime_selection(&app);
+    assert(app.local.integral_n64_runtime_n64_slot_index == 7);
+    app.catalog.rom_slots[7].save_id[0] = '\0';
+    init_n64_runtime_selection(&app);
+    assert(app.local.integral_n64_runtime_n64_slot_index == 0);
+    strcpy(app.config_path, "user-b.conf");
+    init_n64_runtime_selection(&app);
+    assert(app.local.integral_n64_runtime_n64_slot_index == 0);
+    assert(integral_config_load_n64_rom("user-b.conf", &previous) == 1 && !previous.rom_path[0]);
+    /* LOCAL MODE restores a relative path independently of account settings. */
+    memset(&previous, 0, sizeof(previous));
+    strcpy(previous.rom_path, "nested/sample-b.z64");
+    assert(integral_config_save_n64_rom("client_local.conf", &previous) == 0);
+    app_state_init(&app, "client.conf");
+    app.login.selected = FIELD_LOCAL_MODE;
+    handle_login_key(&app, &enter);
+    app.local.play_game_mode_selected = 2;
+    handle_play_game_mode_key(&app, &enter);
+    assert(app.ui.offline_local_mode && !strcmp(app.config_path, "client_local.conf"));
+    assert(!strcmp(app.local.offline_n64_rom_path, "nested/sample-b.z64"));
+    app.local.integral_n64_runtime_selected = 1;
+    SDL_KeyboardEvent right = {0}; right.keysym.sym = SDLK_RIGHT;
+    handle_n64_runtime_key(&app, &right);
+    assert(!strcmp(app.local.offline_n64_rom_path, "sample-a.z64"));
+    assert(integral_config_load_n64_rom(app.config_path, &previous) == 0);
+    assert(!strcmp(previous.rom_path, "nested/sample-b.z64"));
+    /* A disposable copy of this test binary stands in for an accepted launch. */
+    assert(ensure_directory("fixture-runtime") == 0 && ensure_directory("fixture-runtime/build") == 0);
+#ifdef _WIN32
+    const char *frontend = "fixture-runtime/build/integral_n64_runtime_frontend.exe";
+#else
+    const char *frontend = "fixture-runtime/build/integral_n64_runtime_frontend";
+#endif
+    assert(copy_binary_file_limited(self, frontend, 32u * 1024u * 1024u) == 0);
+#ifndef _WIN32
+    assert(chmod(frontend, 0700) == 0);
+#endif
+    assert(SDL_setenv("INTEGRAL_EMULATOR_N64_RUNTIME_HOME", "fixture-runtime", 1) == 0);
+    assert(SDL_setenv("INTEGRAL_N64_PRESET_TEST_CHILD", "1", 1) == 0);
+    app.local.integral_n64_runtime_selected = 0;
+    handle_n64_runtime_key(&app, &enter);
+    assert(app.local.local_monitor);
+    int status;
+    assert(waitpid(app.local.local_monitor, &status, 0) == app.local.local_monitor);
+    assert(child_process_exit_code(status) == 0);
+    app.local.local_monitor = 0;
+    assert(integral_config_load_n64_rom(app.config_path, &previous) == 0);
+    assert(!strcmp(previous.rom_path, "sample-a.z64"));
+    assert(!previous.rom_id[0] && !previous.save_id[0]);
+    assert(SDL_setenv("INTEGRAL_EMULATOR_N64_RUNTIME_HOME", "missing-runtime", 1) == 0);
+    strcpy(app.local.offline_n64_rom_path, "nested/sample-b.z64");
+    handle_n64_runtime_key(&app, &enter);
+    assert(!app.local.local_monitor && !strcmp(app.login.status, "N64_RUNTIME NOT FOUND"));
+    init_n64_runtime_selection(&app);
+    assert(!strcmp(app.local.offline_n64_rom_path, "sample-a.z64"));
+    app_state_init(&app, "client.conf");
+    app.login.selected = FIELD_LOCAL_MODE;
+    handle_login_key(&app, &enter);
+    app.local.play_game_mode_selected = 2;
+    handle_play_game_mode_key(&app, &enter);
+    assert(!strcmp(app.local.offline_n64_rom_path, "sample-a.z64"));
+    assert(remove("roms/sample-a.z64") == 0);
+    init_n64_runtime_selection(&app);
+    assert(!app.local.offline_n64_rom_path[0]);
+    strcpy(previous.rom_path, "../outside.z64");
+    assert(integral_config_save_n64_rom(app.config_path, &previous) == 0);
+    init_n64_runtime_selection(&app);
+    assert(!app.local.offline_n64_rom_path[0]);
+    assert(integral_config_load_n64_rom("user-a.conf", &previous) == 0);
+    assert(!strcmp(previous.save_id, "save-b"));
+    assert(integral_config_save_n64_rom("roms/nested/sample-b.z64/blocked.conf", &previous) != 0);
+    SDL_Quit();
+    puts("N64 preset: account identity, settings preservation, LOCAL restart, accepted/failed launch and missing ROM PASS");
+    return 0;
+}
+
+static void write_gb_preset_rom(const char *path)
+{
+    unsigned char bytes[0x150] = {0};
+    memcpy(bytes + 0x134, "GENERIC GB", 10);
+    for (unsigned i = 0x134; i <= 0x14c; i++) bytes[0x14d] = (unsigned char)(bytes[0x14d] - bytes[i] - 1);
+    assert(write_binary_file(path, bytes, sizeof(bytes)) == 0);
+}
+
+static void reap_preset_child(AppState *app)
+{
+    assert(app->local.local_monitor);
+    int status;
+    assert(waitpid(app->local.local_monitor, &status, 0) == app->local.local_monitor);
+    assert(child_process_exit_code(status) == 0);
+    app->local.local_monitor = 0;
+}
+
+static int game_rom_preset_test(const char *self, const char *directory)
+{
+#ifdef _WIN32
+    assert(_chdir(directory) == 0);
+#else
+    assert(chdir(directory) == 0);
+#endif
+    assert(SDL_Init(SDL_INIT_VIDEO) == 0);
+    assert(ensure_directory("roms") == 0 && ensure_directory("roms/nested") == 0);
+    const char *paths[] = {"roms/a.gbc", "roms/nested/b.gbc", "roms/c.gbc", "roms/d.gbc"};
+    IntegralConfigRomSlot slots[INTEGRAL_CONFIG_ROM_SLOTS] = {0};
+    for (unsigned i = 0; i < 4; i++) {
+        write_gb_preset_rom(paths[i]);
+        strcpy(slots[i].rom_path, paths[i]);
+        snprintf(slots[i].rom_id, sizeof(slots[i].rom_id), "rom-%u", i);
+        snprintf(slots[i].save_id, sizeof(slots[i].save_id), "save-%u", i);
+    }
+    slots[5] = slots[1]; strcpy(slots[5].save_id, "save-other");
+    IntegralConfigLaunchPresets presets = {.gb = {slots[1], slots[2]}, .mobile = slots[3]};
+    strcpy(presets.n64.rom_path, "roms/sample.z64");
+    strcpy(presets.n64.rom_id, "n64-id"); strcpy(presets.n64.save_id, "n64-save");
+    assert(integral_config_save_rom_slots("user-a.conf", slots, INTEGRAL_CONFIG_ROM_SLOTS) == 0);
+    assert(integral_config_save_launch_presets("user-a.conf", &presets) == 0);
+    IntegralConfigLocal legacy = {.slot1_index = 0, .slot2_index = 1, .ir_off_delay_ticks = 17};
+    assert(integral_config_save_local("user-a.conf", &legacy) == 0);
+    IntegralConfigKeys keys; integral_keys_defaults(&keys);
+    assert(integral_config_save_keys("user-a.conf", &keys) == 0);
+    assert(integral_config_save_sgb("user-a.conf", 0) == 0);
+    IntegralConfigWindow window = {.width = 720, .height = 480};
+    assert(integral_config_save_window("user-a.conf", &window) == 0);
+    assert(integral_config_save_n64_rom("user-a.conf", &presets.n64) == 0);
+    IntegralConfigLaunchPresets actual;
+    assert(integral_config_load_launch_presets("user-a.conf", &actual) == 0);
+    assert(!memcmp(&actual, &presets, sizeof(actual)));
+    AppState app;
+    app_state_init(&app, "user-a.conf"); load_active_user_config(&app);
+    assert(app.local.local_slot_indices[0] == 1 && app.local.local_slot_indices[1] == 2);
+    assert(app.local.mobile_slot_index == 3);
+    SDL_KeyboardEvent enter = {0}; enter.keysym.sym = SDLK_RETURN;
+    SDL_KeyboardEvent right = {0}; right.keysym.sym = SDLK_RIGHT;
+    SDL_KeyboardEvent clear = {0}; clear.keysym.sym = SDLK_BACKSPACE;
+    app.local.play_game_mode_selected = 0;
+    handle_play_game_mode_key(&app, &enter);
+    app.local.gb_screen_selected = 1; handle_gb_mode_key(&app, &right);
+    app.local.gb_screen_selected = 2; handle_gb_mode_key(&app, &clear);
+    assert(app.local.local_slot_indices[0] == 3 && app.local.local_slot_indices[1] == -1);
+    app.local.play_game_mode_selected = 1; handle_play_game_mode_key(&app, &enter);
+    assert(app.local.mobile_slot_index == 3 && registered_gb_slot_for_screen(&app, 0) == &app.catalog.rom_slots[3]);
+    app.local.gb_screen_selected = 1; handle_gb_mode_key(&app, &right);
+    assert(app.local.mobile_slot_index == 5);
+    app.local.play_game_mode_selected = 0; handle_play_game_mode_key(&app, &enter);
+    assert(app.local.local_slot_indices[0] == 1 && app.local.local_slot_indices[1] == 2);
+    app.local.play_game_mode_selected = 1; handle_play_game_mode_key(&app, &enter);
+    assert(app.local.mobile_slot_index == 3);
+    app.local.gb_screen_selected = 0; handle_gb_mode_key(&app, &enter);
+    assert(!app.local.local_monitor && !strcmp(app.login.status, "REGISTER SLOT1 AND LOGIN FIRST"));
+    assert(integral_config_load_launch_presets("user-a.conf", &actual) == 0);
+    assert(!memcmp(&actual, &presets, sizeof(actual)));
+    app.catalog.rom_slots[7] = app.catalog.rom_slots[1];
+    memset(&app.catalog.rom_slots[1], 0, sizeof(slots[1]));
+    init_gb_runtime_selection(&app, false);
+    assert(app.local.local_slot_indices[0] == 7);
+    app.catalog.rom_slots[7].save_id[0] = '\0';
+    init_gb_runtime_selection(&app, false);
+    assert(app.local.local_slot_indices[0] == -1); /* Same ROM with another SAV does not substitute. */
+    strcpy(app.config_path, "user-b.conf");
+    init_gb_runtime_selection(&app, false); init_gb_runtime_selection(&app, true);
+    assert(app.local.local_slot_indices[0] == -1 && app.local.local_slot_indices[1] == -1 && app.local.mobile_slot_index == -1);
+    /* LOCAL MODE: a real disposable child accepts 2SLOT, then 1SLOT. */
+    IntegralConfigLaunchPresets offline = {0};
+    strcpy(offline.gb[0].rom_path, "nested/b.gbc"); strcpy(offline.gb[1].rom_path, "c.gbc");
+    offline.n64 = presets.n64;
+    assert(integral_config_save_launch_presets("client_local.conf", &offline) == 0);
+    app_state_init(&app, "client.conf"); app.login.selected = FIELD_LOCAL_MODE;
+    handle_login_key(&app, &enter); app.local.play_game_mode_selected = 0;
+    handle_play_game_mode_key(&app, &enter);
+    assert(!strcmp(app.local.offline_rom_paths[0], "nested/b.gbc") && !strcmp(app.local.offline_rom_paths[1], "c.gbc"));
+#ifdef _WIN32
+    const char *runtime = "fixture-gb-runtime.exe";
+#else
+    const char *runtime = "./fixture-gb-runtime";
+#endif
+    assert(copy_binary_file_limited(self, runtime, 32u * 1024u * 1024u) == 0);
+#ifndef _WIN32
+    assert(chmod(runtime, 0700) == 0);
+#endif
+    assert(SDL_setenv("INTEGRAL_EMULATOR_GB_RUNTIME_DUAL_SERVER", runtime, 1) == 0);
+    assert(SDL_setenv("INTEGRAL_N64_PRESET_TEST_CHILD", "1", 1) == 0);
+    strcpy(app.local.offline_rom_paths[0], "a.gbc");
+    app.local.gb_screen_selected = 0; handle_gb_mode_key(&app, &enter); reap_preset_child(&app);
+    assert(integral_config_load_launch_presets(app.config_path, &actual) == 0);
+    assert(!strcmp(actual.gb[0].rom_path, "a.gbc") && !strcmp(actual.gb[1].rom_path, "c.gbc"));
+    assert(!strcmp(actual.n64.save_id, "n64-save"));
+    app.local.gb_screen_selected = 2; handle_gb_mode_key(&app, &clear);
+    assert(integral_config_load_launch_presets(app.config_path, &actual) == 0 && actual.gb[1].rom_path[0]);
+    app.local.gb_screen_selected = 0; handle_gb_mode_key(&app, &enter); reap_preset_child(&app);
+    assert(integral_config_load_launch_presets(app.config_path, &actual) == 0 && !actual.gb[1].rom_path[0]);
+    assert(SDL_setenv("INTEGRAL_EMULATOR_GB_RUNTIME_DUAL_SERVER", "missing-runtime", 1) == 0);
+    strcpy(app.local.offline_rom_paths[0], "nested/b.gbc");
+    handle_gb_mode_key(&app, &enter);
+    assert(!app.local.local_monitor && !strcmp(app.login.status, "GB_RUNTIME SERVER NOT FOUND"));
+    app_state_init(&app, "client.conf"); app.login.selected = FIELD_LOCAL_MODE;
+    handle_login_key(&app, &enter); app.local.play_game_mode_selected = 0;
+    handle_play_game_mode_key(&app, &enter);
+    assert(!strcmp(app.local.offline_rom_paths[0], "a.gbc") && !app.local.offline_rom_paths[1][0]);
+    assert(remove("roms/a.gbc") == 0); init_gb_runtime_selection(&app, false);
+    assert(!app.local.offline_rom_paths[0][0]);
+    SDL_Quit();
+    puts("Game presets: independent GB/Mobile histories, browsing/clear/failure preservation, account IDs, LOCAL 2SLOT/1SLOT restart PASS");
+    return 0;
+}
+
 /* Real ROOM functions and disposable child; no server or user SAV. */
 int main(int argc, char **argv)
 {
+    if (argc > 2 && (!strcmp(argv[1], "--rom") || !strcmp(argv[1], "--rom1")) && getenv("INTEGRAL_N64_PRESET_TEST_CHILD")) return 0;
+    if (argc == 3 && !strcmp(argv[1], "--n64-rom-preset")) return n64_rom_preset_test(argv[0], argv[2]);
+    if (argc == 3 && !strcmp(argv[1], "--game-rom-preset")) return game_rom_preset_test(argv[0], argv[2]);
     (void)argc;
     (void)argv;
     LoginState login = {0};

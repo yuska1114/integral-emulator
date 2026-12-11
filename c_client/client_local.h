@@ -8,6 +8,7 @@
  * The login-free LOCAL MODE is selected by ui.offline_local_mode. */
 
 void init_n64_runtime_selection(AppState *state);
+void init_gb_runtime_selection(AppState *state, bool mobile_mode);
 void clear_local_launch_notice(AppState *state);
 void poll_local_save_notice(AppState *state);
 const IntegralConfigRomSlot *registered_gb_slot_for_screen(const AppState *state, unsigned local_slot);

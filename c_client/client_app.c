@@ -132,6 +132,8 @@ void load_active_user_config(AppState *state)
                           state->local.local_slot_indices) != 0) {
         copy_text(state->login.status, sizeof(state->login.status), "CONFIG LOAD FAILED");
     }
+    init_gb_runtime_selection(state, false);
+    init_gb_runtime_selection(state, true);
     integral_room_validate_selection(&state->room, state->local.local_slot_indices);
     init_n64_runtime_selection(state);
 }
@@ -204,6 +206,7 @@ void app_state_init(AppState *state, const char *config_path)
     copy_text(state->config_path, sizeof(state->config_path), config_path);
     state->local.local_slot_indices[0] = -1;
     state->local.local_slot_indices[1] = -1;
+    state->local.mobile_slot_index = -1;
     integral_room_reset_selection(&state->room);
     IntegralConfigWindow window_config;
     if (integral_config_load_window(state->base_config_path, &window_config) == 0) {

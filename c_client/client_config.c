@@ -277,6 +277,46 @@ int integral_config_sgb_enabled(const char *path)
     return enabled;
 }
 
+static const char *launch_preset_names[] = {"gb.slot1", "gb.slot2", "mobile", "n64"};
+
+int integral_config_load_launch_presets(const char *path, IntegralConfigLaunchPresets *presets)
+{
+    memset(presets, 0, sizeof(*presets));
+    IntegralConfigRomSlot *slots[] = {&presets->gb[0], &presets->gb[1], &presets->mobile, &presets->n64};
+    FILE *file = fopen(path, "r");
+    if (!file) return errno == ENOENT ? 1 : -1;
+    char line[4096];
+    while (fgets(line, sizeof(line), file)) {
+        strip_newline(line);
+        for (unsigned i = 0; i < 4; i++) {
+            IntegralConfigRomSlot *slot = slots[i];
+            const char *names[] = {"rom_path", "rom_id", "save_id"};
+            char *fields[] = {slot->rom_path, slot->rom_id, slot->save_id};
+            const size_t sizes[] = {sizeof(slot->rom_path), sizeof(slot->rom_id), sizeof(slot->save_id)};
+            for (unsigned j = 0; j < 3; j++) {
+                char prefix[64];
+                snprintf(prefix, sizeof(prefix), "%s.last_%s=", launch_preset_names[i], names[j]);
+                size_t length = strlen(prefix);
+                if (strncmp(line, prefix, length) == 0) {
+                    copy_text(fields[j], sizes[j], line + length);
+                    break;
+                }
+            }
+        }
+    }
+    int result = ferror(file) ? -1 : 0;
+    fclose(file);
+    return result;
+}
+
+int integral_config_load_n64_rom(const char *path, IntegralConfigRomSlot *slot)
+{
+    IntegralConfigLaunchPresets presets;
+    int result = integral_config_load_launch_presets(path, &presets);
+    *slot = presets.n64;
+    return result;
+}
+
 static int save_config_file(const char *path,
                             const IntegralConfigLogin *login,
                             const IntegralConfigLocal *local,
@@ -284,9 +324,13 @@ static int save_config_file(const char *path,
                             const IntegralConfigKeys *keys,
                             const IntegralConfigRomSlot *slots,
                             size_t slot_count,
-                            int sgb_override)
+                            int sgb_override,
+                            const IntegralConfigLaunchPresets *presets_override)
 {
     int sgb_enabled = sgb_override >= 0 ? (sgb_override != 0) : integral_config_sgb_enabled(path);
+    IntegralConfigLaunchPresets presets;
+    if (presets_override) presets = *presets_override;
+    else (void)integral_config_load_launch_presets(path, &presets);
     ensure_parent_directory(path);
     char temporary_path[INTEGRAL_CONFIG_PATH_MAX * 2u];
     if (snprintf(temporary_path, sizeof(temporary_path), "%s.part", path) >=
@@ -300,6 +344,12 @@ static int save_config_file(const char *path,
 
     fprintf(file, "# INTEGRAL EMULATOR client config\n");
     fprintf(file, "sgb=%s\n", sgb_enabled ? "enable" : "disable");
+    const IntegralConfigRomSlot *preset_slots[] = {&presets.gb[0], &presets.gb[1], &presets.mobile, &presets.n64};
+    for (unsigned i = 0; i < 4; i++) {
+        fprintf(file, "%s.last_rom_path=%s\n", launch_preset_names[i], preset_slots[i]->rom_path);
+        fprintf(file, "%s.last_rom_id=%s\n", launch_preset_names[i], preset_slots[i]->rom_id);
+        fprintf(file, "%s.last_save_id=%s\n", launch_preset_names[i], preset_slots[i]->save_id);
+    }
     if (login) {
         fprintf(file, "login.server=%s\n", login->server);
         fprintf(file, "login.server_id=%s\n", login->server_id[0] ? login->server_id : "primary");
@@ -368,7 +418,7 @@ int integral_config_save_login(const char *path, const IntegralConfigLogin *logi
     IntegralConfigLocal local;
     IntegralConfigWindow window;
     (void)load_config_file(path, NULL, &local, &window, &keys, slots, INTEGRAL_CONFIG_ROM_SLOTS);
-    return save_config_file(path, login, &local, &window, &keys, slots, INTEGRAL_CONFIG_ROM_SLOTS, -1);
+    return save_config_file(path, login, &local, &window, &keys, slots, INTEGRAL_CONFIG_ROM_SLOTS, -1, NULL);
 }
 
 int integral_config_load_local(const char *path, IntegralConfigLocal *local)
@@ -386,7 +436,7 @@ int integral_config_save_local(const char *path, const IntegralConfigLocal *loca
     IntegralConfigWindow window;
     IntegralConfigRomSlot slots[INTEGRAL_CONFIG_ROM_SLOTS];
     (void)load_config_file(path, &login, NULL, &window, &keys, slots, INTEGRAL_CONFIG_ROM_SLOTS);
-    return save_config_file(path, &login, local, &window, &keys, slots, INTEGRAL_CONFIG_ROM_SLOTS, -1);
+    return save_config_file(path, &login, local, &window, &keys, slots, INTEGRAL_CONFIG_ROM_SLOTS, -1, NULL);
 }
 
 int integral_config_save_sgb(const char *path, int enabled)
@@ -399,7 +449,7 @@ int integral_config_save_sgb(const char *path, int enabled)
     if (!path) return -1;
     (void)load_config_file(path, &login, &local, &window, &keys, slots, INTEGRAL_CONFIG_ROM_SLOTS);
     return save_config_file(path, &login, &local, &window, &keys,
-                            slots, INTEGRAL_CONFIG_ROM_SLOTS, enabled ? 1 : 0);
+                            slots, INTEGRAL_CONFIG_ROM_SLOTS, enabled ? 1 : 0, NULL);
 }
 
 unsigned integral_config_ir_off_delay(const char *path)
@@ -425,7 +475,7 @@ int integral_config_save_window(const char *path, const IntegralConfigWindow *wi
     IntegralConfigKeys keys;
     IntegralConfigRomSlot slots[INTEGRAL_CONFIG_ROM_SLOTS];
     (void)load_config_file(path, &login, &local, NULL, &keys, slots, INTEGRAL_CONFIG_ROM_SLOTS);
-    return save_config_file(path, &login, &local, window, &keys, slots, INTEGRAL_CONFIG_ROM_SLOTS, -1);
+    return save_config_file(path, &login, &local, window, &keys, slots, INTEGRAL_CONFIG_ROM_SLOTS, -1, NULL);
 }
 
 int integral_config_load_keys(const char *path, IntegralConfigKeys *keys)
@@ -443,7 +493,7 @@ int integral_config_save_keys(const char *path, const IntegralConfigKeys *keys)
     IntegralConfigWindow window;
     IntegralConfigRomSlot slots[INTEGRAL_CONFIG_ROM_SLOTS];
     (void)load_config_file(path, &login, &local, &window, NULL, slots, INTEGRAL_CONFIG_ROM_SLOTS);
-    return save_config_file(path, &login, &local, &window, keys, slots, INTEGRAL_CONFIG_ROM_SLOTS, -1);
+    return save_config_file(path, &login, &local, &window, keys, slots, INTEGRAL_CONFIG_ROM_SLOTS, -1, NULL);
 }
 
 int integral_config_load_rom_slots(const char *path, IntegralConfigRomSlot *slots, size_t slot_count)
@@ -459,7 +509,26 @@ int integral_config_save_rom_slots(const char *path, const IntegralConfigRomSlot
     IntegralConfigLocal local;
     IntegralConfigWindow window;
     (void)load_config_file(path, &login, &local, &window, &keys, NULL, 0);
-    return save_config_file(path, &login, &local, &window, &keys, slots, slot_count, -1);
+    return save_config_file(path, &login, &local, &window, &keys, slots, slot_count, -1, NULL);
+}
+
+int integral_config_save_launch_presets(const char *path, const IntegralConfigLaunchPresets *presets)
+{
+    IntegralConfigLogin login;
+    IntegralConfigLocal local;
+    IntegralConfigWindow window;
+    IntegralConfigKeys keys;
+    IntegralConfigRomSlot slots[INTEGRAL_CONFIG_ROM_SLOTS];
+    (void)load_config_file(path, &login, &local, &window, &keys, slots, INTEGRAL_CONFIG_ROM_SLOTS);
+    return save_config_file(path, &login, &local, &window, &keys, slots, INTEGRAL_CONFIG_ROM_SLOTS, -1, presets);
+}
+
+int integral_config_save_n64_rom(const char *path, const IntegralConfigRomSlot *slot)
+{
+    IntegralConfigLaunchPresets presets;
+    (void)integral_config_load_launch_presets(path, &presets);
+    presets.n64 = *slot;
+    return integral_config_save_launch_presets(path, &presets);
 }
 
 void integral_keys_defaults(IntegralConfigKeys *keys)

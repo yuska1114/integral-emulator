@@ -43,6 +43,7 @@ typedef struct {
     char save_notice_server[160], save_notice_account[64];
     unsigned gb_screen_selected;
     int local_slot_indices[2];
+    int mobile_slot_index;
     char offline_rom_paths[2][INTEGRAL_CONFIG_PATH_MAX];
     char offline_n64_rom_path[INTEGRAL_CONFIG_PATH_MAX];
     char offline_transfer_paths[4][INTEGRAL_CONFIG_PATH_MAX];

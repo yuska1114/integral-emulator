@@ -458,6 +458,14 @@ save-fault-test: $(BUILD_DIR)/client_save_fault_test$(EXEEXT)
 $(BUILD_DIR)/client_room_test$(EXEEXT): client_room_test.c $(SOURCES) $(CLIENT_HEADERS) $(SAMEBOY_LIB) | $(BUILD_DIR)
 	$(CC) $(CFLAGS) $(SDL_CFLAGS) $(PNG_CFLAGS) -std=gnu11 -I../runtimes/gb/src/common -I../runtimes/gb/third_party/SameBoy/Core -Wno-multichar -o $@ client_room_test.c $(filter-out login_client.c n64_runtime_media_stream.c,$(SOURCES)) $(SAMEBOY_LIB) -lm $(SDL_LIBS) $(PNG_LIBS) $(PLATFORM_LIBS)
 
+.PHONY: n64-rom-preset-test
+n64-rom-preset-test: $(BUILD_DIR)/client_room_test$(EXEEXT)
+	test_binary="$(CURDIR)/$(BUILD_DIR)/client_room_test$(EXEEXT)"; work_dir=$$(mktemp -d) && SDL_VIDEODRIVER=dummy "$$test_binary" --n64-rom-preset "$$work_dir"
+
+.PHONY: game-rom-preset-test
+game-rom-preset-test: $(BUILD_DIR)/client_room_test$(EXEEXT)
+	test_binary="$(CURDIR)/$(BUILD_DIR)/client_room_test$(EXEEXT)"; work_dir=$$(mktemp -d) && SDL_VIDEODRIVER=dummy "$$test_binary" --game-rom-preset "$$work_dir"
+
 room-state-test: $(BUILD_DIR)/client_room_test$(EXEEXT)
 	./$(BUILD_DIR)/client_room_test$(EXEEXT)
 	SDL_VIDEODRIVER=dummy ./$(BUILD_DIR)/client_room_test$(EXEEXT) --focus-return
