@@ -21,7 +21,7 @@ typedef struct IntegralGbLocalLaunch {
     const char *rom2; /* NULL for one-screen GB MODE. */
     const char *save2;
     const char *port;
-    const char *rtc_offset;
+    const char *rtc_clock;
     const char *window_width;
     const char *window_height;
     const char *ir_off_delay_ticks;

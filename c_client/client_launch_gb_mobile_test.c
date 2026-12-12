@@ -153,7 +153,7 @@ int main(int argc, char **argv_in)
         .runtime = "runtime dir/mobile", .rom = "roms/日本語 name.gbc",
         .save = "session/working.sav", .adapter_config = "session/adapter.bin",
         .manifest = "session/session.manifest", .result = "session/runtime-result.txt",
-        .rtc_offset = "-12345", .window_width = "360", .window_height = "721",
+        .rtc_clock = "1800000000000000:1", .window_width = "360", .window_height = "721",
         .keys = &keys,
     };
     /* Frozen order from both former spawnl/execl branches, not an emulator run. */
@@ -169,8 +169,8 @@ int main(int argc, char **argv_in)
         launch.manifest,
         "--runtime-result",
         launch.result,
-        "--rtc-offset-seconds",
-        launch.rtc_offset,
+        "--rtc-clock",
+        launch.rtc_clock,
         "--window-width",
         launch.window_width,
         "--window-height",
@@ -203,10 +203,10 @@ int main(int argc, char **argv_in)
     assert(!strcmp(argv[INTEGRAL_GB_MOBILE_ARGV_CAPACITY], "canary"));
     assert(argv[18] == keys.slot1);
     launch.rom = long_path;
-    launch.rtc_offset = "0";
+    launch.rtc_clock = "local";
     integral_gb_mobile_arguments(&launch, argv);
     assert(argv[2] == long_path && strlen(argv[2]) == sizeof(long_path) - 1);
-    assert(argv[12] == launch.rtc_offset && !strcmp(argv[12], "0"));
+    assert(argv[12] == launch.rtc_clock && !strcmp(argv[12], "local"));
     assert(strlen(argv[18]) == sizeof(keys.slot1) - 1);
     puts("GB Mobile arguments: exact order, paths, RTC, window, SLOT1/common keys PASS");
     launch.rom = "test.gbc"; strcpy(keys.slot1, "Z,X");

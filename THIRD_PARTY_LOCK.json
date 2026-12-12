@@ -40,10 +40,16 @@
           "order": 4,
           "path": "runtimes/gb/patches/sameboy-integral-frame-duration.patch",
           "sha256": "98a53cf0d3de33fb23bf2fb3e5bd4da2f053d444fe82f7788768c021f4c8ff57"
+        },
+        {
+          "license": "MIT",
+          "order": 5,
+          "path": "runtimes/gb/patches/sameboy-integral-real-time-rtc.patch",
+          "sha256": "7bf1f9e99f3d0bf20ea6282a170aa30c8a6b5c8f0790ad52bd8a4149e2f491c2"
         }
       ],
       "public_source_file_count": 75,
-      "public_source_tree_sha256": "a9aa90c93fbe267a383434935e40b30f95e9376698ca76b53137f10efe659aab",
+      "public_source_tree_sha256": "135988113b03e9dbe4ba96cb97ac1f2f1f975e53f04a0b71479305f02959be00",
       "source_path": "runtimes/gb/third_party/SameBoy",
       "upstream_archive_sha256": "aca79238ef23c220b6332abb28b6a4bbe467995ff7a26073dcb3070a7054eab6",
       "upstream_archive_url": "https://codeload.github.com/LIJI32/SameBoy/tar.gz/208ba4afabffab9edde416f2dbb8ae459e34adb8",
@@ -53,7 +59,7 @@
       "upstream_tree_oid": "74605c44c72c74979907e1f0680e982410af050f",
       "upstream_tree_sha256": "6c0a825ce2ea2bbbf4aefe420ed39935653c77fe08f67f648d21a4cfe1dd5f23",
       "vendored_file_count": 631,
-      "vendored_tree_sha256": "ac8c02e5695a1bfa9cac06ad7f183272937d3e8f093e4dd6cca0ed7cf20e0cb0"
+      "vendored_tree_sha256": "1f485f6b32c4187b8f86eebadc03c1a928ee0d73c4b2c6dfe76afca518e907c3"
     },
     {
       "build_patches": [
@@ -126,8 +132,14 @@
         {
           "license": "GPL-2.0-or-later",
           "order": 12,
+          "path": "runtimes/n64/patches/mupen64plus-core-real-time-rtc.patch",
+          "sha256": "ff598c06af2a67118ae24a4cb036e1a0748b615ab1a967b7be58b0dfd10ee554"
+        },
+        {
+          "license": "GPL-2.0-or-later",
+          "order": 13,
           "path": "runtimes/n64/patches/mupen64plus-core-integral-change-notices.patch",
-          "sha256": "5fa896aabd5bd16d581788fae6519ae196e8fe4c56a063152b446eea8f37ceb1"
+          "sha256": "fd44156d06d65c123c37de7e9d1f52ca69593175777ee5dcebd39974cbb07c3e"
         }
       ],
       "component": "mupen64plus-core",

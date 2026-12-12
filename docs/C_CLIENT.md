@@ -324,14 +324,14 @@ Tradeの終了確認に両者のSAVが更新されない旨を表示し、ROOM�
 RTC搭載ROMのSAVにRTC情報がない場合や形式が対応外の場合は、通信開始前に拒否します。
 User1側で両者のSAVを確認し、確認が終わるまで通信接続は開始しません。その場合は
 ログイン後のPLAY GAME > GB MODEで一度ゲームを起動し、正常に終了してから再度お試しください。
-対応するRTC情報がある場合は、通信開始時に各SAVの時計をサーバー時刻まで
-個別に進め、その後は通常のエミュレーション進行に合わせて更新します。
+対応するRTC情報がある場合は、保存したUTC基準時刻からの実時間を反映します。
+通信中もFixed Hostが両コアに共通のUTCを供給し、エミュレーション速度では進めません。
 
 ## Mobile Mode
 
 Mobile Modeでは、サーバーが配信したパッケージをGB Runtimeへ渡します。
 SAVの取得、更新、回復方法はログイン後のGB MODEと同じで、サーバー上のSAVが正本です。
-起動時のRTC補正もログイン後のGB MODEと同じです。終了確認から正常終了すると、RTCを含むSAVを
+RTCの実時間管理もログイン後のGB MODEと同じです。終了確認から正常終了すると、RTCを含むSAVを
 書き出します。Clientは正常終了、battery flush、SAVのサイズとhashを確認してから
 サーバーへ反映し、その後にMobileセッションを完了します。
 
@@ -446,3 +446,5 @@ N64 Runtime自体のビルドと検証については
 PWA Remoteを、既存のDesktop Fixed Hostと接続する追加実装があります。Desktopの接続経路とRuntimeは従来どおりです。PWA側は別プロセスのWebSocket Gatewayを使用し、DesktopにWebSocket対応を要求しません。起動と接続条件は[PWA運用手順](../PWAClient/README.md#gb-roomhost--remote)を参照してください。
 
 PWA Hostから既存Desktop Remoteへの接続も追加しました。Hostは既存Fixed Host Runtime/Link EngineをWASMで実行し、H.264/ADPCM・入力ACK・終了結果を既存wire形式で送信します。Tradeの候補SAV・Remote receiptは従来の親Client用APIで確定します。DesktopのバイナリーやTCP/TLS接続経路の追加変更は不要です。ブラウザー側のH.264対応と実機の制限は[PWA運用手順](../PWAClient/README.md)を参照してください。
+
+RTCの共通規約、異常SAVの保護、LOCAL MODEの扱いは[RTC管理規約](RTC_MANAGEMENT.md)を参照してください。

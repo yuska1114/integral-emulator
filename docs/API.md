@@ -243,3 +243,11 @@ SAV本体は、SQLiteの管理情報と対応するサーバーストレージ�
 ## GB ROOM PWA
 
 PWA RemoteもGB fixed Hostの既存HTTP APIとBearer認証を使用します。APIにCORS許可や新しいチケット方式を追加していません。同一originに配置する独立WebSocket Gatewayが既存TCP/TLSへ変換します。GatewayはServer本体のAPIルートではありません。既存のFixed Host、再接続期限、Tradeの両receipt/fence/hash検証と両SAV確定を維持します。Gatewayの起動・TLS/Origin・制限は[PWA運用手順](../PWAClient/README.md#gatewayの起動)を参照してください。
+
+## RTC基準時刻
+
+`GET /time`は認証不要で、`server_time`にUTCの`unix_time`（秒）、`unix_time_us`（整数マイクロ秒）、
+`iso`、`rtc_policy: "utc-monotonic-v1"`を返します。応答は`Cache-Control: no-store`です。
+Clientは往復遅延を測定し、取得したUTCアンカーとmonotonic clockから現在時刻を求めます。
+SAVのRTCレジスタをサーバー日時へ直接置換するAPIではありません。
+詳細は[RTC管理規約](RTC_MANAGEMENT.md)を参照してください。

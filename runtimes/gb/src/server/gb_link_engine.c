@@ -2,6 +2,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #define GB_INTERNAL
 #include "gb_link_engine.h"
+#include "timing.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -121,71 +122,15 @@ static void apply_input(GB_gameboy_t *gb, uint8_t mask)
     GB_set_key_state(gb, GB_KEY_START, (mask & 0x80u) != 0);
 }
 
-static uint16_t decode_u16_le(const uint8_t *data)
-{
-    return (uint16_t)data[0] | (uint16_t)((uint16_t)data[1] << 8);
-}
-
-static uint64_t decode_u64_le(const uint8_t *data)
-{
-    uint64_t value = 0;
-    for (unsigned i = 0; i < 8; i++) value |= (uint64_t)data[i] << (i * 8);
-    return value;
-}
-
-static void decode_vba_rtc_time(GB_rtc_time_t *rtc, const uint8_t *data)
-{
-    rtc->seconds = data[0];
-    rtc->minutes = data[4];
-    rtc->hours = data[8];
-    rtc->days = data[12];
-    rtc->high = data[16];
-}
-
 static int load_battery_deterministically(IntegralGBRuntimeSlot *slot,
-                                          const uint8_t *save,
-                                          size_t save_size)
+                                          const uint8_t *save, size_t size)
 {
     GB_gameboy_t *gb = slot->gb;
-    if (!save || save_size == 0) {
+    if (save && size) GB_load_battery_from_buffer(gb, save, size);
+    if (GB_rtc_has_error(gb)) return -1;
+    /* Non-RTC cartridges must not carry a wall-clock-dependent state field. */
+    if (!gb->cartridge_type->has_rtc && gb->cartridge_type->mbc_type != GB_HUC3)
         gb->last_rtc_second = LINK_RTC_EPOCH;
-        return 0;
-    }
-    GB_load_battery_from_buffer(gb, save, save_size);
-    /* SameBoy serializes last_rtc_second even for cartridges without RTC.
-       Use a fixed value only when that field has no cartridge meaning; the
-       supported RTC layouts below restore their persisted time origin. */
-    gb->last_rtc_second = LINK_RTC_EPOCH;
-    if (!gb->cartridge_type->has_rtc && gb->cartridge_type->mbc_type != GB_HUC3) {
-        return 0;
-    }
-
-    size_t ram_size = gb->mbc_ram_size;
-    size_t rtc_size = save_size > ram_size ? save_size - ram_size : 0;
-    const uint8_t *rtc = save + (save_size < ram_size ? save_size : ram_size);
-    if (gb->cartridge_type->mbc_type == GB_HUC3) {
-        if (rtc_size != sizeof(GB_huc3_rtc_time_t)) return -1;
-        gb->last_rtc_second = decode_u64_le(rtc);
-        gb->huc3.minutes = decode_u16_le(rtc + 8);
-        gb->huc3.days = decode_u16_le(rtc + 10);
-        gb->huc3.alarm_minutes = decode_u16_le(rtc + 12);
-        gb->huc3.alarm_days = decode_u16_le(rtc + 14);
-        gb->huc3.alarm_enabled = rtc[16] != 0;
-    }
-    else if (gb->cartridge_type->mbc_type == GB_TPP1) {
-        if (rtc_size != 20) return -1;
-        gb->tpp1_mr4 = rtc[6];
-        gb->last_rtc_second = decode_u64_le(rtc + 8);
-        for (unsigned i = 0; i < 4; i++) gb->rtc_real.data[i ^ 3] = rtc[16 + i];
-    }
-    else {
-        /* Canonical Integral/SameBoy RTC SAVs use VBA64 layout: two
-           20-byte register groups followed by an 8-byte host timestamp. */
-        if (rtc_size != 48) return -1;
-        decode_vba_rtc_time(&gb->rtc_real, rtc);
-        decode_vba_rtc_time(&gb->rtc_latched, rtc + 20);
-        gb->last_rtc_second = decode_u64_le(rtc + 40);
-    }
     return 0;
 }
 
@@ -252,71 +197,21 @@ integral_gb_runtime_link_save_preflight(const char *rom_path, size_t save_size)
     return status;
 }
 
-static void advance_rtc_deterministically(GB_gameboy_t *gb, uint64_t seconds)
-{
-    if (gb->cartridge_type->mbc_type == GB_HUC3) {
-        uint64_t to_minute = 60u - gb->last_rtc_second % 60u;
-        if (seconds < to_minute) {
-            gb->last_rtc_second += seconds;
-            return;
-        }
-        gb->last_rtc_second += to_minute;
-        seconds -= to_minute;
-        uint64_t minutes = 1u + seconds / 60u;
-        seconds %= 60u;
-        uint64_t total_minutes = (uint64_t)gb->huc3.minutes + minutes;
-        gb->huc3.days += (uint16_t)(total_minutes / (60u * 24u));
-        gb->huc3.minutes = (uint16_t)(total_minutes % (60u * 24u));
-        gb->last_rtc_second += (minutes - 1u) * 60u + seconds;
-        return;
-    }
-    bool running = gb->cartridge_type->mbc_type == GB_TPP1
-        ? (gb->tpp1_mr4 & 0x4) != 0
-        : (gb->rtc_real.high & 0x40) == 0;
-    if (!running) return;
-    uint64_t days = seconds / (60u * 60u * 24u);
-    seconds %= 60u * 60u * 24u;
-    gb->last_rtc_second += days * (60u * 60u * 24u);
-    while (days--) {
-        if (gb->cartridge_type->mbc_type == GB_TPP1) {
-            if (++gb->rtc_real.tpp1.weekday == 7) {
-                gb->rtc_real.tpp1.weekday = 0;
-                if (++gb->rtc_real.tpp1.weeks == 0) gb->tpp1_mr4 |= 8;
-            }
-        }
-        else if (++gb->rtc_real.days == 0) {
-            if (gb->rtc_real.high & 1) gb->rtc_real.high |= 0x80;
-            gb->rtc_real.high ^= 1;
-        }
-    }
-    while (seconds--) {
-        gb->last_rtc_second++;
-        if (++gb->rtc_real.seconds != 60) continue;
-        gb->rtc_real.seconds = 0;
-        if (++gb->rtc_real.minutes != 60) continue;
-        gb->rtc_real.minutes = 0;
-        if (gb->cartridge_type->mbc_type == GB_TPP1) {
-            if (++gb->rtc_real.tpp1.hours != 24) continue;
-            gb->rtc_real.tpp1.hours = 0;
-            if (++gb->rtc_real.tpp1.weekday != 7) continue;
-            gb->rtc_real.tpp1.weekday = 0;
-            if (++gb->rtc_real.tpp1.weeks == 0) gb->tpp1_mr4 |= 8;
-        }
-        else {
-            if (++gb->rtc_real.hours != 24) continue;
-            gb->rtc_real.hours = 0;
-            if (++gb->rtc_real.days != 0) continue;
-            if (gb->rtc_real.high & 1) gb->rtc_real.high |= 0x80;
-            gb->rtc_real.high ^= 1;
-        }
-    }
-}
+static uint64_t link_clock(void *context) { return *(uint64_t *)context; }
 
-static void catch_up_rtc_deterministically(GB_gameboy_t *gb,
-                                            uint64_t target_unix)
+int integral_gb_runtime_link_engine_set_time(IntegralGBRuntimeLinkEngine *engine, uint64_t utc)
 {
-    if (target_unix <= gb->last_rtc_second) return;
-    advance_rtc_deterministically(gb, target_unix - gb->last_rtc_second);
+    if (!engine || !engine->initialized || utc < engine->rtc_unix || utc > 253402300799ULL) return -1;
+    if (utc != engine->rtc_unix) {
+        /* Record the common clock input at the exact logical boundary. Replays
+           supply the same (frame, UTC) events, never read a live wall clock. */
+        uint8_t event[17] = {0x52};
+        for (unsigned i=0;i<8;i++) { event[8-i]=(uint8_t)(engine->logical_frame>>(8*i)); event[16-i]=(uint8_t)(utc>>(8*i)); }
+        integral_gb_runtime_content_sha256_update(&engine->input_hash,event,sizeof(event));
+        engine->rtc_unix = utc;
+    }
+    GB_rtc_sync(engine->a.gb); GB_rtc_sync(engine->b.gb);
+    return engine->a.gb->rtc_clock_error || engine->b.gb->rtc_clock_error ? -1 : 0;
 }
 
 static int init_slot(IntegralGBRuntimeSlot *slot,
@@ -324,7 +219,7 @@ static int init_slot(IntegralGBRuntimeSlot *slot,
                      const char *rom,
                      const uint8_t *save,
                      size_t save_size,
-                     bool sgb_disabled)
+                     bool sgb_disabled, uint64_t *utc)
 {
     GB_model_t model;
     IntegralGBRuntimeRomProfile profile;
@@ -342,8 +237,8 @@ static int init_slot(IntegralGBRuntimeSlot *slot,
         .battery_buffer_size = 0,
     };
     if (integral_gb_runtime_slot_init(slot, &config) != 0) return -1;
-    GB_set_rtc_mode(slot->gb, GB_RTC_MODE_ACCURATE);
-    if (load_battery_deterministically(slot, save, save_size) != 0) {
+    GB_set_rtc_clock_callback(slot->gb, link_clock, utc);
+    if (load_battery_deterministically(slot, save, save_size) != 0 || slot->gb->rtc_clock_error) {
         fprintf(stderr, "%s: unsupported deterministic RTC battery layout\n", name);
         integral_gb_runtime_slot_free_without_save(slot);
         return -1;
@@ -356,31 +251,25 @@ int integral_gb_runtime_link_engine_init(IntegralGBRuntimeLinkEngine *engine,
                                  const IntegralGBRuntimeLinkEngineConfig *config)
 {
     if (!engine || !config || !config->rom_a || !config->rom_b ||
-        (config->rtc_offset_seconds != 0u && config->rtc_target_unix != 0u) ||
+        (config->rtc_target_unix && (config->rtc_target_unix < 852076800ULL || config->rtc_target_unix > 253402300799ULL)) ||
         (config->display_role != LINK_ROLE_A &&
          config->display_role != LINK_ROLE_B)) return -1;
     memset(engine, 0, sizeof(*engine));
+    engine->rtc_unix = config->rtc_target_unix ? config->rtc_target_unix : LINK_RTC_EPOCH;
     /* SameBoy's process-global power-on noise seed is wall-clock initialized.
        The Phase 1 ABI disables it so separately initialized pairs receive the
        same defined zero-valued power-on noise. */
     GB_random_set_enabled(false);
     if (init_slot(&engine->a, "link-a", config->rom_a, config->save_a, config->save_a_size,
-                  config->sgb_disabled) != 0) {
+                  config->sgb_disabled, &engine->rtc_unix) != 0) {
         return -1;
     }
     if (init_slot(&engine->b, "link-b", config->rom_b, config->save_b, config->save_b_size,
-                  config->sgb_disabled) != 0) {
+                  config->sgb_disabled, &engine->rtc_unix) != 0) {
         integral_gb_runtime_slot_free_without_save(&engine->a);
         return -1;
     }
-    if (config->rtc_target_unix > 0u) {
-        catch_up_rtc_deterministically(engine->a.gb, config->rtc_target_unix);
-        catch_up_rtc_deterministically(engine->b.gb, config->rtc_target_unix);
-    }
-    else if (config->rtc_offset_seconds > 0) {
-        advance_rtc_deterministically(engine->a.gb, config->rtc_offset_seconds);
-        advance_rtc_deterministically(engine->b.gb, config->rtc_offset_seconds);
-    }
+    GB_rtc_sync(engine->a.gb); GB_rtc_sync(engine->b.gb);
     engine->a.local_link_context = engine;
     engine->b.local_link_context = engine;
     engine->input_a = config->input_a;
@@ -481,6 +370,7 @@ static void hash_copy(const IntegralGBRuntimeContentSha256 *source, uint8_t dige
 
 static int capture_state(IntegralGBRuntimeSlot *slot, uint8_t **buffer, size_t *size)
 {
+    GB_rtc_sync(slot->gb);
     *size = GB_get_save_state_size(slot->gb);
     *buffer = malloc(*size);
     if (!*buffer) return -1;
@@ -488,47 +378,9 @@ static int capture_state(IntegralGBRuntimeSlot *slot, uint8_t **buffer, size_t *
     return 0;
 }
 
-static int canonicalize_battery_rtc_timestamp(const IntegralGBRuntimeSlot *slot,
-                                               uint8_t *buffer,
-                                               size_t size)
-{
-    const GB_gameboy_t *gb = slot->gb;
-    if (!gb || !gb->cartridge_type || !buffer) return 0;
-    size_t offset;
-    if (gb->cartridge_type->mbc_type == GB_HUC3) {
-        offset = gb->mbc_ram_size;
-    }
-    else if (gb->cartridge_type->mbc_type == GB_TPP1) {
-        offset = gb->mbc_ram_size + 8;
-    }
-    else if (gb->cartridge_type->has_rtc) {
-        if (size < 8) return -1;
-        offset = size - 8;
-    }
-    else {
-        return 0;
-    }
-    if (offset > size || size - offset < 8) return -1;
-    uint64_t timestamp = gb->last_rtc_second;
-    for (unsigned i = 0; i < 8; i++) {
-        buffer[offset + i] = (uint8_t)(timestamp >> (i * 8));
-    }
-    return 0;
-}
-
 static int capture_battery(IntegralGBRuntimeSlot *slot, uint8_t **buffer, size_t *size)
 {
-    if (integral_gb_runtime_slot_extract_battery(slot, buffer, size) != 0) return -1;
-    if (canonicalize_battery_rtc_timestamp(slot, *buffer, *size) != 0) {
-        if (*buffer) {
-            memset(*buffer, 0, *size);
-            free(*buffer);
-        }
-        *buffer = NULL;
-        *size = 0;
-        return -1;
-    }
-    return 0;
+    return integral_gb_runtime_slot_extract_battery(slot, buffer, size);
 }
 
 int integral_gb_runtime_link_engine_snapshot(IntegralGBRuntimeLinkEngine *engine,

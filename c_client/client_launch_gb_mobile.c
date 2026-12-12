@@ -25,8 +25,8 @@ void integral_gb_mobile_arguments(const IntegralGbMobileLaunch *launch,
     argv[8] = launch->manifest;
     argv[9] = "--runtime-result";
     argv[10] = launch->result;
-    argv[11] = "--rtc-offset-seconds";
-    argv[12] = launch->rtc_offset;
+    argv[11] = "--rtc-clock";
+    argv[12] = launch->rtc_clock;
     argv[13] = "--window-width";
     argv[14] = launch->window_width;
     argv[15] = "--window-height";

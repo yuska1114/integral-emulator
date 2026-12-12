@@ -1,6 +1,7 @@
 /* SPDX-FileCopyrightText: 2026 yuska (GitHub: @yuska1114) */
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include "slot.h"
+#include "../../../common/rtc_clock.h"
 
 #include <errno.h>
 #include <stdio.h>
@@ -184,6 +185,7 @@ int integral_gb_runtime_slot_init(IntegralGBRuntimeSlot *slot, const IntegralGBR
     }
 
     GB_init(slot->gb, config->model);
+    GB_set_rtc_clock_callback(slot->gb, integral_rtc_now_seconds, NULL);
     integral_gb_runtime_serial_peripheral_router_init(&slot->serial_router, slot->gb);
     GB_set_user_data(slot->gb, slot);
     if (slot->bootstrap_policy == INTEGRAL_GB_RUNTIME_BOOTSTRAP_SGB2_SAMEBOOT) {
@@ -226,7 +228,7 @@ int integral_gb_runtime_slot_init(IntegralGBRuntimeSlot *slot, const IntegralGBR
         if (!slot->framebuffer || !slot->presentation_framebuffer) {
             fprintf(stderr, "%s: failed to allocate %ux%u framebuffer\n",
                     slot->name, slot->screen_width, slot->screen_height);
-            integral_gb_runtime_slot_free(slot);
+            integral_gb_runtime_slot_free_without_save(slot);
             return -1;
         }
     }
@@ -283,7 +285,7 @@ int integral_gb_runtime_slot_init(IntegralGBRuntimeSlot *slot, const IntegralGBR
         load_result = GB_load_battery(slot->gb, slot->save_path);
         if (load_result != 0 && load_result != ENOENT) {
             fprintf(stderr, "%s: failed to load save '%s': %s\n", slot->name, slot->save_path, strerror(load_result));
-            integral_gb_runtime_slot_free(slot);
+            integral_gb_runtime_slot_free_without_save(slot);
             return -1;
         }
 
@@ -292,6 +294,11 @@ int integral_gb_runtime_slot_init(IntegralGBRuntimeSlot *slot, const IntegralGBR
         }
     }
 
+    if (GB_rtc_has_error(slot->gb)) {
+        fprintf(stderr, "%s: invalid RTC; original battery preserved\n", slot->name);
+        integral_gb_runtime_slot_free_without_save(slot);
+        return -1;
+    }
     if (slot->bootstrap_policy == INTEGRAL_GB_RUNTIME_BOOTSTRAP_MANUAL_POST_BOOT) {
         slot_skip_boot_rom(slot->gb);
     }
@@ -371,21 +378,6 @@ void integral_gb_runtime_slot_reset(IntegralGBRuntimeSlot *slot)
     slot->vblank_occurred = false;
     slot->audio_frames = 0;
     slot->audio_frames_dropped = 0;
-}
-
-int integral_gb_runtime_slot_apply_rtc_offset_seconds(IntegralGBRuntimeSlot *slot, int64_t offset_seconds)
-{
-    if (!slot || !slot->initialized || offset_seconds == 0) {
-        return 0;
-    }
-    int result = GB_apply_rtc_offset(slot->gb, offset_seconds);
-    slot->rtc_offset_applied = result > 0;
-    return result;
-}
-
-int integral_gb_runtime_slot_apply_rtc_offset_minutes(IntegralGBRuntimeSlot *slot, int offset_minutes)
-{
-    return integral_gb_runtime_slot_apply_rtc_offset_seconds(slot, (int64_t)offset_minutes * 60);
 }
 
 uint32_t integral_gb_runtime_slot_pixel_checksum(const IntegralGBRuntimeSlot *slot)
@@ -576,6 +568,7 @@ int integral_gb_runtime_initial_battery_for_rom(const char *rom_path,
         return -1;
     }
     GB_init(gb, GB_MODEL_CGB_E);
+    GB_set_rtc_clock_callback(gb, integral_rtc_now_seconds, NULL);
 
     int load_result;
 #ifdef _WIN32

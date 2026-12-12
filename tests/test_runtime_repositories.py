@@ -28,7 +28,7 @@ class SQLiteRuntimeStorageTests(unittest.TestCase):
             )
             token = self.app.handle_request(
                 "POST", "/auth/login",
-                {"username": name, "password": "correct horse battery staple"},
+                {"client_version": "0.5.0-beta", "username": name, "password": "correct horse battery staple"},
             )["token"]["token"]
             self.tokens[name] = token
             self.users[name] = self.app.auth.require_user(token)
@@ -64,7 +64,7 @@ class SQLiteRuntimeStorageTests(unittest.TestCase):
             host_rom_header_title="ALPHA CORE", remote_rom_header_title="BETA CORE",
             host_base_revision=1, remote_base_revision=1,
             requested_mode="battle", save_policy="discard",
-            runtime_build_id="integral-gb-runtime-fixed-host-v2",
+            runtime_build_id="integral-gb-runtime-fixed-host-utc-v1",
         )
         fixed = self.app.gb_runtime_fixed_host_sessions.create(1, manifest)
         self.assertEqual(fixed.state, "PREFLIGHT")

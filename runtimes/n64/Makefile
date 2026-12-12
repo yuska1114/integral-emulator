@@ -184,3 +184,8 @@ build/test-transfer-memory$(EXEEXT): tests/transfer_memory_test.c $(TRANSFER_MEM
 .PHONY: transfer-memory-test
 transfer-memory-test: build/test-transfer-memory$(EXEEXT)
 	python3 tests/run_transfer_memory_test.py build/test-transfer-memory$(EXEEXT)
+
+.PHONY: rtc-clock-test
+rtc-clock-test: source-stack
+	$(CC) -std=gnu11 -Ibuild/work/mupen64plus-core/src tests/rtc_clock_test.c build/work/mupen64plus-core/src/device/gb/mbc3_rtc.c -o build/test-rtc-clock$(EXEEXT)
+	./build/test-rtc-clock$(EXEEXT)

@@ -3,7 +3,7 @@
 """Fail-closed control contract for the deployed GB fixed-Host v2 runtime.
 
 The stable persisted protocol ID remains ``gb_runtime_fixed_host_v1`` while the required
-product runtime build is ``integral-gb-runtime-fixed-host-v2``.
+product runtime build is ``integral-gb-runtime-fixed-host-utc-v1``.
 """
 
 from __future__ import annotations

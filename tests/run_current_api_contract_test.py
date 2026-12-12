@@ -96,7 +96,7 @@ def run_case(
                             "remote_platform": "gb",
                             "host_rom_header_title": "ALPHA CORE",
                             "remote_rom_header_title": "BETA CORE",
-                            "runtime_build_id": "integral-gb-runtime-fixed-host-v2",
+                            "runtime_build_id": "integral-gb-runtime-fixed-host-utc-v1",
                         },
                         "state": "PREFLIGHT",
                         "pause_remaining_seconds": 0,
@@ -204,7 +204,7 @@ def run_case(
                 expected = {
                     "manifest_digest": "d" * 64,
                     "protocol_id": "gb_runtime_fixed_host_v1",
-                    "runtime_build_id": "integral-gb-runtime-fixed-host-v2",
+                    "runtime_build_id": "integral-gb-runtime-fixed-host-utc-v1",
                     "available_roms": [
                         {"game_type": "catalog_alpha", "platform": "gb", "rom_header_title": "ALPHA CORE"},
                         {"game_type": "catalog_beta", "platform": "gb", "rom_header_title": "BETA CORE"},

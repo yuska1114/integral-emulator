@@ -4,6 +4,7 @@
 #include "room-host-boot.h"
 #include <emscripten.h>
 #include <stdlib.h>
+#include <math.h>
 #include <string.h>
 #include <unistd.h>
 
@@ -65,11 +66,17 @@ int room_host_start(const uint8_t *a,unsigned na,const uint8_t *b,unsigned nb,
         .rtc_target_unix=(uint64_t)target,.ir_off_delay_ticks=ir,.sgb_disabled=disable_sgb,.preserve_both_audio=true};
     if(integral_gb_runtime_fixed_host_runtime_init(&runtime,&config))goto done;
     integral_gb_runtime_content_sha256_init(&audio_hash[0]);integral_gb_runtime_content_sha256_init(&audio_hash[1]);
+    runtime.clock.initialized=false;
     phase=1;result=0;
  done:
     if(sa&&nsa)integral_gb_runtime_secure_zero(sa,nsa);if(sb&&nsb)integral_gb_runtime_secure_zero(sb,nsb);
     for(unsigned i=0;i<2;i++)remove_rom(rom_paths[i]);
     if(result)room_host_stop();return result;
+}
+int room_host_set_time(double utc)
+{
+    if (phase!=1 || !isfinite(utc) || utc<852076800.0 || utc>9007199254740991.0/1000000.0) return -1;
+    return integral_gb_runtime_link_engine_set_time(&runtime.engine,(uint64_t)utc);
 }
 int room_host_step(unsigned host,unsigned remote)
 {

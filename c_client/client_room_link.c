@@ -1,5 +1,6 @@
 /* SPDX-FileCopyrightText: 2026 yuska (GitHub: @yuska1114) */
 /* SPDX-License-Identifier: GPL-3.0-or-later */
+#include "../runtimes/common/rtc_clock.h"
 #include "client_room_common.h"
 #include "client_room_link.h"
 #include "client_room_n64.h"
@@ -32,7 +33,7 @@
 #include "../runtimes/gb/src/server/gb_link_engine.h"
 #define INTEGRAL_WINDOW_WIDTH INTEGRAL_CLIENT_UI_WIDTH
 #ifndef INTEGRAL_GB_RUNTIME_FIXED_HOST_RUNTIME_BUILD_ID
-#define INTEGRAL_GB_RUNTIME_FIXED_HOST_RUNTIME_BUILD_ID "integral-gb-runtime-fixed-host-v2"
+#define INTEGRAL_GB_RUNTIME_FIXED_HOST_RUNTIME_BUILD_ID "integral-gb-runtime-fixed-host-utc-v1"
 #endif
 #ifdef _WIN32
 #define INTEGRAL_GB_RUNTIME_FIXED_HOST_RUNTIME "build/integral_gb_runtime_fixed_host.exe"
@@ -836,9 +837,9 @@ static bool start_room_gb_runtime_fixed_host_runtime(
                        (int)host_save_status, (int)remote_save_status);
             return false;
         }
-        if (integral_api_get_server_time(
-                state->login->server, &rtc_target_unix,
-                error, sizeof(error)) != 0 || rtc_target_unix <= 0) {
+        char rtc_anchor[64];
+        if (integral_api_get_rtc_clock(state->login->server, rtc_anchor, sizeof(rtc_anchor),
+                error, sizeof(error)) != 0 || !integral_rtc_set_process_anchor(rtc_anchor)) {
             integral_gb_runtime_fixed_host_snapshot_pair_release(&snapshots);
             snprintf(state->login->status, sizeof(state->login->status),
                      "FIXED HOST SERVER TIME FAILED %.88s", error);
@@ -846,6 +847,7 @@ static bool start_room_gb_runtime_fixed_host_runtime(
                        "error=%s", error);
             return false;
         }
+        rtc_target_unix = (long long)integral_rtc_now_seconds(NULL);
         snprintf(rtc_target_text, sizeof(rtc_target_text), "%lld", rtc_target_unix);
     }
     if (integral_api_gb_runtime_fixed_host_issue_relay_ticket(

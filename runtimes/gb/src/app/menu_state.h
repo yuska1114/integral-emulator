@@ -54,7 +54,6 @@ typedef struct IntegralGBRuntimeMenu {
     SDL_Keycode escape_keycode;
     SDL_Keycode turbo_hold_keycode;
     SDL_Keycode reset_keycode;
-    int rtc_offset_minutes;
     unsigned speed_multiplier;
     unsigned display_scale;
     bool display_scale_dirty;
@@ -78,7 +77,6 @@ char *integral_gb_runtime_menu_row_value(IntegralGBRuntimeMenu *menu, unsigned r
 size_t integral_gb_runtime_menu_row_value_capacity(unsigned row);
 void integral_gb_runtime_menu_append_text(char *value, size_t capacity, const char *text);
 void integral_gb_runtime_menu_cycle_selected(IntegralGBRuntimeMenu *menu, int direction);
-void integral_gb_runtime_menu_format_rtc_offset(int offset_minutes, char *out, size_t out_size);
 bool integral_gb_runtime_menu_validate_launch_selection(IntegralGBRuntimeMenu *menu);
 
 #endif

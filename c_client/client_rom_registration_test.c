@@ -187,3 +187,9 @@ int main(int argc, char **argv)
     puts("ROM registration test passed");
     return 0;
 }
+
+int integral_api_get_rtc_clock(const char *server, char *out, size_t size, char *error, size_t error_size)
+{
+    (void)server; (void)error; (void)error_size;
+    snprintf(out,size,"1800000000000000:1"); return 0;
+}

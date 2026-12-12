@@ -151,12 +151,11 @@ int main(int argc, char **argv)
         create_ram_only_mbc3_rtc_inputs(rom_path, save_path) != 0 ||
         transfer_pak_gb_ram_size(rom_path) != SMALL_RAM_SIZE ||
         transfer_pak_save_stage_prepare(&stage, rom_path, save_path, mupen_path,
-                                 sizeof(mupen_path)) != 0 ||
-        !stage.active || stage.rtc_path[0] == '\0' ||
-        transfer_pak_save_stage_finalize(&stage) != 0 ||
+                                 sizeof(mupen_path)) == 0 ||
+        stage.active ||
         transfer_pak_storage_file_size(save_path, &final_size) != 0 ||
-        final_size != SMALL_RAM_SIZE + RTC_SIZE) {
-        fprintf(stderr, "MBC3 missing-RTC synthesis test failed\n");
+        final_size != SMALL_RAM_SIZE) {
+        fprintf(stderr, "MBC3 missing RTC must be rejected without changing original SAV\n");
         return 1;
     }
     puts("MBC3 RAM/RTC save-stage test passed");

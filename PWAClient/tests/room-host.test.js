@@ -44,7 +44,7 @@ test('WebCodecs avcC preserves native raw SPS/PPS wire and rejects incompatible 
 });
 test('Host acknowledges only after the step that actually consumes Remote input',async()=>{
  const host=Object.create(RoomHost.prototype),sent=[];let resolve,buttons;
- Object.assign(host,{running:true,closed:false,encoder:{epoch:1,submit(){}},metrics:{maxStepMs:0,acks:0},runtime:{step(a,b){buttons=[a,b];return new Promise(r=>resolve=r);}},keys:()=>16,media:{canvas:{width:160,height:144},playPCM(){},metrics:{}},send(type,payload){sent.push({type,payload});return 1;},schedule(){},nextFrame:performance.now()});
+ Object.assign(host,{server:{clock:{nowUS:()=>1800000000000000}},running:true,closed:false,encoder:{epoch:1,submit(){}},metrics:{maxStepMs:0,acks:0},runtime:{step(a,b){buttons=[a,b];return new Promise(r=>resolve=r);}},keys:()=>16,media:{canvas:{width:160,height:144},playPCM(){},metrics:{}},send(type,payload){sent.push({type,payload});return 1;},schedule(){},nextFrame:performance.now()});
  const previous=globalThis.document;globalThis.document={hidden:false};
  try{
   const input=new Uint8Array(16);view(input).setBigUint64(0,32n);view(input).setBigUint64(8,123n);host.receive(5,0,99,input);const running=host.step();assert.deepEqual(buttons,[16,32]);assert.deepEqual(sent,[]);
@@ -70,7 +70,7 @@ test('Host discards stale encoder outputs and requires a new key after backpress
 test('Host splits bounded video into WS chunks and refuses backlog without extending it',()=>{
  const old=globalThis.WebSocket;globalThis.WebSocket={OPEN:1};
  try{
-  const host=Object.create(RoomHost.prototype),chunks=[];Object.assign(host,{running:true,closed:false,sequence:0,metrics:{sendDrops:0},ws:{readyState:1,bufferedAmount:0,send(b){chunks.push(b.slice());}}});
+  const host=Object.create(RoomHost.prototype),chunks=[];Object.assign(host,{server:{clock:{nowUS:()=>1800000000000000}},running:true,closed:false,sequence:0,metrics:{sendDrops:0},ws:{readyState:1,bufferedAmount:0,send(b){chunks.push(b.slice());}}});
   const payload=new Uint8Array(70000);assert.equal(host.send(3,payload,1),1);assert.deepEqual(chunks.map(c=>c.length),[65536,4480]);
   host.ws.bufferedAmount=130000;assert.equal(host.send(4,new Uint8Array(2000)),false);assert.equal(chunks.length,2);assert.equal(host.videoSequence,1);assert.equal(host.sequence,0);
  }finally{if(old===undefined)delete globalThis.WebSocket;else globalThis.WebSocket=old;}
@@ -87,4 +87,19 @@ test('Host audio sequence stays contiguous across video and controls for the Des
 test('Unsupported Host encoder fails before attempting to run or send frames',async()=>{
  const old=globalThis.VideoEncoder;delete globalThis.VideoEncoder;
  try{await assert.rejects(new RoomHostEncoder(()=>{},()=>{}).prepare(),/H.264送信/);}finally{if(old!==undefined)globalThis.VideoEncoder=old;}
+});
+
+test('Host waits for trusted UTC and discards a stale connection resume when the transport changes',async()=>{
+ const oldDocument=globalThis.document;globalThis.document={hidden:false};
+ let release,syncs=0;const started=[],failed=[];
+ const host=Object.create(RoomHost.prototype),first={},second={};
+ Object.assign(host,{ws:first,running:false,closed:false,coreReady:true,metrics:{frames:0},
+  media:{clearAudio(){}},encoder:{close(){},reset(){}},onStatus(){},schedule(){started.push(this.ws);},fail:e=>failed.push(e),
+  server:{async synchronizeClock(){syncs++;if(syncs===1)await new Promise(resolve=>release=resolve);}}});
+ try{
+  host.resume();assert.equal(host.running,false);assert.equal(syncs,1);
+  host.ws=second;host.resume();assert.equal(host.running,false);
+  release();for(let i=0;i<4;i++)await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(syncs,2);assert.deepEqual(started,[second]);assert.equal(host.running,true);assert.deepEqual(failed,[]);
+ }finally{if(oldDocument===undefined)delete globalThis.document;else globalThis.document=oldDocument;}
 });

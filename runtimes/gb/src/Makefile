@@ -59,7 +59,7 @@ GB_RUNTIME_PLATFORM_LIBS += -lws2_32 -liphlpapi
 APP_RESOURCE_OBJECTS += $(BUILD_DIR)/gb_runtime.res.o
 endif
 
-COMMON_HEADERS := ../../common/window_focus.h ../../common/reset_confirmation.h common/display_scale.h common/file_util.h common/utf8_file.h common/key_config.h common/log_util.h common/mdns.h common/net_compat.h common/parse_util.h common/process_util.h common/protocol.h common/sdl_text.h common/string_util.h
+COMMON_HEADERS := ../../common/rtc_clock.h ../../common/window_focus.h ../../common/reset_confirmation.h common/display_scale.h common/file_util.h common/utf8_file.h common/key_config.h common/log_util.h common/mdns.h common/net_compat.h common/parse_util.h common/process_util.h common/protocol.h common/sdl_text.h common/string_util.h
 COMMON_SOURCES := common/display_scale.c common/file_util.c common/key_config.c common/log_util.c common/mdns.c common/net_compat.c common/parse_util.c common/process_util.c common/sdl_text.c common/string_util.c
 APP_HEADERS := app/choice_list.h app/key_config_menu.h app/menu_config.h app/menu_draw.h app/menu_paths.h app/menu_state.h app/screenshot_viewer.h
 APP_RESOURCES := app/windows_resource.rc $(BUILD_DIR)/integral_emulator_icon.ico ../../../scripts/verify_app_icon_assets.py
@@ -70,6 +70,12 @@ APP_SOURCES := app/main.c app/choice_list.c app/key_config_menu.c app/menu_confi
 .PHONY: all app server mobile-runtime secure-memory-test gb-link-engine-zeroization-test gb-link-engine-save-preflight-test gb-link-engine-determinism-test gb-link-engine-determinism-smoke gb-link-engine-determinism-serial-smoke gb-link-engine-determinism-ir-smoke gb-link-engine-determinism-rtc-smoke rom-profile-test serial-peripheral-test sgb-fixture sgb-slot-test sgb-boot-resource-test log-config-test key-config-controller-test display-scale-test menu-config-display-scale-test video-window-exit-confirmation-test server-options-test input-router-auto-a-test clean
 
 all: app server
+
+.PHONY: rtc-clock-test
+$(BUILD_DIR)/rtc_clock_test: server/rtc_clock_test.c ../../common/rtc_clock.h $(SAMEBOY_LIB) | $(BUILD_DIR)
+	$(CC) $(GB_LINK_ENGINE_DETERMINISM_CFLAGS) -DGB_INTERNAL $(GB_RUNTIME_CPPFLAGS) $< $(GB_RUNTIME_LDFLAGS) -o $@
+rtc-clock-test: $(BUILD_DIR)/rtc_clock_test
+	./$(BUILD_DIR)/rtc_clock_test
 
 app: $(APP_BIN)
 
@@ -99,8 +105,8 @@ gb-link-engine-determinism-serial-smoke: $(GB_LINK_ENGINE_DETERMINISM_TEST_BIN) 
 gb-link-engine-determinism-ir-smoke: $(GB_LINK_ENGINE_DETERMINISM_TEST_BIN) $(LINK_IR_FIXTURE_A) $(LINK_IR_FIXTURE_B)
 	$(GB_LINK_ENGINE_DETERMINISM_TEST_BIN) --rom-a $(LINK_IR_FIXTURE_A) --rom-b $(LINK_IR_FIXTURE_B) --frames 120 --checkpoint-list 1,60,120 --repetitions 2 --render-profile cross --require-ir-events
 
-gb-link-engine-determinism-rtc-smoke: $(GB_LINK_ENGINE_DETERMINISM_TEST_BIN) $(LINK_RTC_FIXTURE)
-	$(GB_LINK_ENGINE_DETERMINISM_TEST_BIN) --rom-a $(LINK_RTC_FIXTURE) --rom-b $(LINK_RTC_FIXTURE) --frames 600 --checkpoint-list 1,300,600 --repetitions 2 --render-profile cross --require-rtc-day-at-least 1
+gb-link-engine-determinism-rtc-smoke: $(GB_LINK_ENGINE_DETERMINISM_TEST_BIN) $(LINK_RTC_FIXTURE) ../test_fixtures/link_engine/rtc_timeline.txt
+	$(GB_LINK_ENGINE_DETERMINISM_TEST_BIN) --rom-a $(LINK_RTC_FIXTURE) --rom-b $(LINK_RTC_FIXTURE) --frames 600 --checkpoint-list 1,300,600 --repetitions 2 --render-profile cross --clock-inputs ../test_fixtures/link_engine/rtc_timeline.txt --require-rtc-day-at-least 1
 
 rom-profile-test: $(ROM_PROFILE_TEST_BIN)
 	$(ROM_PROFILE_TEST_BIN)

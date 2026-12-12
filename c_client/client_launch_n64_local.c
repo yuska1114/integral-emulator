@@ -4,6 +4,7 @@
 #include "windows_process.h"
 #include "client_file_io.h"
 #include "http_client.h"
+#include "../runtimes/common/rtc_clock.h"
 #include <errno.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -74,6 +75,7 @@ void integral_n64_local_arguments(const IntegralN64LocalLaunch *launch,
             argv[count++] = launch->extra_controller_maps[i];
         }
     }
+    if (launch->rtc_clock) { argv[count++] = "--rtc-clock"; argv[count++] = launch->rtc_clock; }
     argv[count] = NULL;
 }
 
@@ -81,6 +83,7 @@ void integral_n64_offline_start(const IntegralN64LocalLaunch *launch,
                                 IntegralChildProcess *monitor_out,
                                 char *status, size_t status_size)
 {
+    (void)integral_rtc_set_process_anchor("local");
     const char *runtime_argv[INTEGRAL_N64_LOCAL_ARGV_CAPACITY];
     integral_n64_local_arguments(launch, runtime_argv);
 #ifdef _WIN32
@@ -132,6 +135,12 @@ void integral_n64_local_run(const IntegralN64LocalRequest *request)
         return;
     }
 
+    char rtc_anchor[64], rtc_error[160];
+    if (integral_api_get_rtc_clock(request->server, rtc_anchor, sizeof(rtc_anchor), rtc_error, sizeof(rtc_error)) ||
+        !integral_rtc_set_process_anchor(rtc_anchor)) {
+        snprintf(request->status, request->status_size, "SERVER RTC REQUIRED: %.100s", rtc_error);
+        return;
+    }
     IntegralN64LocalPaths paths;
     if (!request->paths(&paths)) {
         snprintf(request->status, request->status_size, "N64_RUNTIME NOT FOUND");
@@ -263,7 +272,7 @@ void integral_n64_local_run(const IntegralN64LocalRequest *request)
         .data = paths.data, .screenshot_dir = integral_n64_runtime_screenshot_dir,
         .save_dir = integral_n64_runtime_n64_save_dir, .save_name = n64_save_name,
         .video = paths.video, .audio = paths.audio, .input = paths.input, .rsp = paths.rsp,
-        .transfer_dir = integral_n64_runtime_transfer_dir, .controller_map = controller_map, .hotkeys = request->hotkeys,
+        .transfer_dir = integral_n64_runtime_transfer_dir, .controller_map = controller_map, .hotkeys = request->hotkeys, .rtc_clock = rtc_anchor,
         .extra_controller_maps = {extra_maps[0], extra_maps[1], extra_maps[2]},
     };
     const char *runtime_argv[INTEGRAL_N64_LOCAL_ARGV_CAPACITY];

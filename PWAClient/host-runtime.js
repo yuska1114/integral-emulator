@@ -16,9 +16,9 @@ export class RoomHostRuntime {
     try{await this.stop();validateInputs(input);return await this.request('start',input,[...input.roms,...input.saves].map(a=>a.buffer));}
     catch(error){wipeInputs(input);throw error;}
   }
-  step(hostButtons=0,remoteButtons=0){return this.request('step',{hostButtons,remoteButtons});}
-  checkpoint(){return this.request('checkpoint');}
-  finish(){return this.request('finish');}
+  step(hostButtons=0,remoteButtons=0,rtcUnix){return this.request('step',{hostButtons,remoteButtons,rtcUnix});}
+  checkpoint(rtcUnix){return this.request('checkpoint',{rtcUnix});}
+  finish(rtcUnix){return this.request('finish',{rtcUnix});}
   stop(){return this.request('stop');}
   abort(error){this.worker?.terminate();this.worker=null;for(const pending of this.pending.values())pending.reject(error);this.pending.clear();}
   async close(){if(!this.worker)return;let timer;try{await Promise.race([this.stop(),new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('Host停止の期限を超えました。')),5000);})]);}finally{clearTimeout(timer);this.abort(new Error('Host Workerを終了しました。'));}}

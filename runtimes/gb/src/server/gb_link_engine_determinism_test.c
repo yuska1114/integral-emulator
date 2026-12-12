@@ -3,6 +3,7 @@
 #include "gb_link_engine.h"
 
 #include <errno.h>
+#include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -13,6 +14,38 @@ typedef struct InputTrace {
     bool *seen;
     unsigned frames;
 } InputTrace;
+
+typedef struct ClockPoint {
+    uint64_t frame, utc;
+} ClockPoint;
+
+/* Explicit recorded inputs: elapsed UTC is not derived from frame count. */
+static int load_clock_inputs(const char *path, ClockPoint **points, size_t *count)
+{
+    *points = NULL; *count = 0;
+    if (!path) return 0;
+    FILE *file = fopen(path, "r");
+    if (!file) return -1;
+    char line[256];
+    while (fgets(line, sizeof(line), file)) {
+        char *cursor = line;
+        while (isspace((unsigned char)*cursor)) cursor++;
+        if (!*cursor || *cursor == '#') continue;
+        unsigned long long frame, utc; int used = 0;
+        if (sscanf(cursor, "%llu %llu %n", &frame, &utc, &used) != 2 ||
+            utc < 852076800ULL || utc > 253402300799ULL ||
+            (*count ? frame <= (*points)[*count-1].frame || utc < (*points)[*count-1].utc : frame != 0)) goto error;
+        cursor += used;
+        if (*cursor && *cursor != '#') goto error;
+        ClockPoint *next = realloc(*points, (*count + 1) * sizeof(**points));
+        if (!next) goto error;
+        *points = next; (*points)[(*count)++] = (ClockPoint){frame, utc};
+    }
+    if (ferror(file) || !*count) goto error;
+    fclose(file); return 0;
+error:
+    fclose(file); free(*points); *points=NULL; *count=0; return -1;
+}
 
 typedef struct CheckpointSchedule {
     unsigned *frames;
@@ -29,7 +62,7 @@ static void usage(const char *program)
             "[--checkpoint-list N,N,...] "
             "[--render-profile same|cross] [--require-serial-events] "
             "[--require-ir-events] [--require-rtc-day-at-least N] "
-            "[--rtc-offset-minutes N] "
+            "[--rtc-target-unix N] [--clock-inputs PATH] "
             "[--screenshot-a PATH --screenshot-b PATH] "
             "[--initial-state-prefix PATH]\n",
             program);
@@ -422,7 +455,8 @@ int main(int argc, char **argv)
     bool cross_render = true;
     bool require_serial_events = false, require_ir_events = false;
     unsigned require_rtc_day = 0;
-    unsigned rtc_offset_minutes = 0;
+    unsigned rtc_target_unix = 0;
+    const char *clock_path = NULL;
     unsigned frames = 120, checkpoint = 60, repetitions = 1;
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--require-serial-events")) {
@@ -451,9 +485,10 @@ int main(int argc, char **argv)
         else if (!strcmp(argv[i - 1], "--require-rtc-day-at-least")) {
             if (parse_unsigned(value, &require_rtc_day)) return 2;
         }
-        else if (!strcmp(argv[i - 1], "--rtc-offset-minutes")) {
-            if (parse_unsigned(value, &rtc_offset_minutes)) return 2;
+        else if (!strcmp(argv[i - 1], "--rtc-target-unix")) {
+            if (parse_unsigned(value, &rtc_target_unix)) return 2;
         }
+        else if (!strcmp(argv[i - 1], "--clock-inputs")) clock_path = value;
         else if (!strcmp(argv[i - 1], "--repetitions")) { if (parse_unsigned(value, &repetitions)) return 2; }
         else if (!strcmp(argv[i - 1], "--render-profile")) {
             if (!strcmp(value, "same")) cross_render = false;
@@ -489,6 +524,11 @@ int main(int argc, char **argv)
         free_trace(&trace);
         return 1;
     }
+    ClockPoint *clock_points = NULL; size_t clock_count = 0;
+    if (load_clock_inputs(clock_path, &clock_points, &clock_count) != 0 ||
+        (clock_count && rtc_target_unix && clock_points[0].utc != rtc_target_unix)) {
+        fprintf(stderr, "Invalid clock input timeline\n"); return 2;
+    }
     size_t checkpoint_count = schedule.count + 1; /* frame 0 is always canonical. */
     uint8_t *baseline = calloc(checkpoint_count, 32);
     if (!baseline) return 1;
@@ -501,7 +541,7 @@ int main(int argc, char **argv)
             .rom_a = rom_a, .rom_b = rom_b, .save_a = save_a, .save_a_size = save_a_size,
             .save_b = save_b, .save_b_size = save_b_size,
             .input_a = trace.a, .input_b = trace.b, .input_frames = trace.frames,
-            .rtc_offset_seconds = (uint64_t)rtc_offset_minutes * 60u,
+            .rtc_target_unix = clock_count ? clock_points[0].utc : rtc_target_unix,
             .display_role = 0,
         };
         IntegralGBRuntimeLinkEngineConfig second_config = first_config;
@@ -524,7 +564,13 @@ int main(int argc, char **argv)
         if (verify_checkpoint(&first, &second, repetition, checkpoint_index++, baseline) != 0) {
             result = 1;
         }
+        size_t clock_index = 1;
         for (unsigned frame = 0; frame < frames && result == 0; frame++) {
+            if (clock_index < clock_count && clock_points[clock_index].frame == frame) {
+                uint64_t utc = clock_points[clock_index++].utc;
+                if (integral_gb_runtime_link_engine_set_time(&first, utc) ||
+                    integral_gb_runtime_link_engine_set_time(&second, utc)) { result = 1; break; }
+            }
             if (integral_gb_runtime_link_engine_run_frame(&first, trace.a[frame], trace.b[frame]) != 0 ||
                 integral_gb_runtime_link_engine_run_frame(&second, trace.a[frame], trace.b[frame]) != 0) {
                 result = 1;
@@ -593,6 +639,7 @@ int main(int argc, char **argv)
     free_trace(&trace);
     free_checkpoint_schedule(&schedule);
     free(baseline);
+    free(clock_points);
     if (result == 0) printf("PASS GB link same-process deterministic comparison\n");
     return result;
 }

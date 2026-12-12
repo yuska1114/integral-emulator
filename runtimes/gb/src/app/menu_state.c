@@ -120,20 +120,7 @@ void integral_gb_runtime_menu_cycle_selected(IntegralGBRuntimeMenu *menu, int di
         menu->client_sends_slot2_paths = !menu->client_sends_slot2_paths;
     }
     else if (menu->selected_row == 9) {
-        if (!mode_uses_self_features(menu->mode)) {
-            snprintf(menu->status, sizeof(menu->status), "RTC OFFSET SELF ONLY");
-            return;
-        }
-        if (direction > 0) {
-            if (menu->rtc_offset_minutes < 24 * 60) {
-                menu->rtc_offset_minutes++;
-            }
-        }
-        else {
-            if (menu->rtc_offset_minutes > -(24 * 60)) {
-                menu->rtc_offset_minutes--;
-            }
-        }
+        snprintf(menu->status, sizeof(menu->status), "RTC USES REAL ELAPSED TIME");
     }
     else if (menu->selected_row == 10) {
         int scale = (int)menu->display_scale + direction;
@@ -148,16 +135,7 @@ void integral_gb_runtime_menu_cycle_selected(IntegralGBRuntimeMenu *menu, int di
     }
 }
 
-void integral_gb_runtime_menu_format_rtc_offset(int offset_minutes, char *out, size_t out_size)
-{
-    char sign = '+';
-    int absolute = offset_minutes;
-    if (offset_minutes < 0) {
-        sign = '-';
-        absolute = -offset_minutes;
-    }
-    snprintf(out, out_size, "%c%02d:%02d", sign, absolute / 60, absolute % 60);
-}
+
 
 bool integral_gb_runtime_menu_validate_launch_selection(IntegralGBRuntimeMenu *menu)
 {

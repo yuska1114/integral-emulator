@@ -1,5 +1,6 @@
 /* SPDX-FileCopyrightText: 2026 yuska (GitHub: @yuska1114) */
 /* SPDX-License-Identifier: GPL-3.0-or-later */
+#include "../runtimes/common/rtc_clock.h"
 #include "client_room_common.h"
 #include "windows_process.h"
 #include "../runtimes/gb/src/common/utf8_file.h"
@@ -1827,6 +1828,13 @@ static bool remove_retired_n64_transfer_files(IntegralRoomContext *state)
 
 static bool start_n64_room_host_n64_runtime(IntegralRoomContext *state)
 {
+    char rtc_anchor[64], rtc_error[160];
+    if (integral_api_get_rtc_clock(state->login->server, rtc_anchor, sizeof(rtc_anchor), rtc_error, sizeof(rtc_error)) ||
+        !integral_rtc_set_process_anchor(rtc_anchor)) {
+        copy_text(state->login->status,sizeof(state->login->status),"SERVER RTC REQUIRED");
+        return false;
+    }
+
     const IntegralConfigRomSlot *n64_slot = room_registered_rom_slot_at(state, state->n64.n64_room_n64_slot_index);
     const IntegralConfigRomSlot *host_gb_slot = room_registered_rom_slot_at(state, state->n64.n64_room_user1_gb_slot_index);
     int remote_rom_index = -1;
@@ -1965,6 +1973,7 @@ static bool start_n64_room_host_n64_runtime(IntegralRoomContext *state)
 #ifdef _WIN32
     const char *runtime_argv[] = {
                                       frontend,
+                                      "--rtc-clock", rtc_anchor,
                                       "--transfer-sav-fd", sav_fd,
                                       "--transfer-sav-session", send->session,
                                       "--rom",
@@ -2024,7 +2033,8 @@ static bool start_n64_room_host_n64_runtime(IntegralRoomContext *state)
         redirect_child_output_to_client_log();
         execl(frontend,
               frontend,
-              "--transfer-sav-fd", sav_fd,
+              "--rtc-clock", rtc_anchor,
+                                      "--transfer-sav-fd", sav_fd,
               "--transfer-sav-session", send->session,
               "--rom",
               n64_slot->rom_path,

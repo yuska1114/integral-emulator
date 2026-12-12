@@ -268,6 +268,8 @@ int integral_api_room_heartbeat_status(const char *server_url,
                             char *error_out,
                             size_t error_out_size);
 
+int integral_api_get_rtc_clock(const char *server_url, char *out, size_t size,
+                               char *error, size_t error_size);
 int integral_api_get_server_time(const char *server_url,
                             long long *unix_time_out,
                             char *error_out,

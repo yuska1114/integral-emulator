@@ -15,16 +15,16 @@ PWAは同じリポジトリの`PWAClient/`で独立してビルド・配信・�
 
 ## クライアント版の照合
 
-`integral-server.env`で設定します。既定では無効で、バージョン未送信のClientも接続できます。
+`integral-server.env`で設定します。Server 0.4.0-betaから既定で有効です。設定による無効化は引き続き可能です。
 
 ```dotenv
-INTEGRAL_EMULATOR_CLIENT_VERSION_CHECK_ENABLED=0
-INTEGRAL_EMULATOR_ALLOWED_CLIENT_VERSIONS=0.4.0-beta
+INTEGRAL_EMULATOR_CLIENT_VERSION_CHECK_ENABLED=1
+INTEGRAL_EMULATOR_ALLOWED_CLIENT_VERSIONS=0.5.0-beta
 ```
 
 照合する場合は前者を`1`にし、後者へ許可する機械判定値をカンマ区切りで記載して
-`sudo integral-server restart`を実行します。例：`0.3.0-beta,0.4.0-beta`。
-現行C Clientは画面表記・機械判定値ともに`0.4.0-beta`を使用します。
+`sudo integral-server restart`を実行します。例：`0.5.0-beta`。
+現行C ClientとPWAの機械判定値は`0.5.0-beta`です。0.4.2以前は既定で拒否します。
 大文字・小文字や接頭辞を含め完全一致で比較し、範囲指定やワイルドカードは使えません。
 有効時にリストが空なら全版を拒否します。照合無効時にはリストを適用しません。
 
@@ -653,3 +653,5 @@ curl -v http://127.0.0.1:8080/health
 Desktop / PWAのHost・Remote相互接続用に、既存Media Relayへの固定接続先を持つWebSocket Gatewayを別プロセスとして使用できます。接続時にhost/remote roleを確定し、各方向の既存フレーム検証とRelayのticket認証を維持します。GatewayはServerインストーラーの自動起動対象ではありません。起動、TLS/plain、Origin、接続制限は[PWA運用手順](../PWAClient/README.md#gatewayの起動)を参照してください。認証とDBスキーマは従来どおりです。
 
 Fixed Host Tradeの両receipt/manifestが同時に確定処理へ入る競合を避けるため、確定処理はstorageの`gb-runtime-fixed-host-finalize` lockでプロセス間排他します。既存のauth/fence/revision/hash/両者一致/journal検査を維持し、DBスキーマは追加しません。
+
+RTCの時刻供給・SAV保護・切替手順は[RTC管理規約](RTC_MANAGEMENT.md)を参照してください。

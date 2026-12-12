@@ -1,6 +1,7 @@
 /* SPDX-FileCopyrightText: 2026 yuska (GitHub: @yuska1114) */
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include "client_rom_registration.h"
+#include "../runtimes/common/rtc_clock.h"
 #include "client_rom_catalog.h"
 #include "client_file_io.h"
 #include "rom_metadata.h"
@@ -189,6 +190,11 @@ void integral_rom_registration_apply(IntegralRomRegistration *state,
     if (!import_selected &&
         strcmp(header.platform, "gb") == 0 &&
         !same_server_registration) {
+        char rtc_anchor[64];
+        if (integral_api_get_rtc_clock(state->server, rtc_anchor, sizeof(rtc_anchor), error, sizeof(error)) ||
+            !integral_rtc_set_process_anchor(rtc_anchor)) {
+            copy_text(state->status, state->status_size, "SERVER RTC REQUIRED"); return;
+        }
         if (integral_gb_runtime_initial_battery_for_rom(
                 slot->rom_path,
                 initial_save_data,

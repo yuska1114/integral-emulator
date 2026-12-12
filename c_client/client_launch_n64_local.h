@@ -18,7 +18,7 @@ typedef struct IntegralN64LocalPaths {
 typedef struct IntegralN64LocalLaunch {
     const char *frontend, *rom, *core, *config_dir, *data, *screenshot_dir;
     const char *save_dir, *save_name, *video, *audio, *input, *rsp;
-    const char *transfer_dir, *controller_map, *hotkeys;
+    const char *transfer_dir, *controller_map, *hotkeys, *rtc_clock;
     const char *transfer_rom_paths[4], *transfer_save_paths[4];
     const char *extra_controller_maps[3];
 } IntegralN64LocalLaunch;

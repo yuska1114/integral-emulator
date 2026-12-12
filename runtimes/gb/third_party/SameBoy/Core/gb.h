@@ -702,6 +702,9 @@ struct GB_gameboy_internal_s {
         uint64_t last_render;
         uint64_t cycles_since_last_sync; // In 8MHz units
         GB_rtc_mode_t rtc_mode;
+        uint64_t (*rtc_clock_callback)(void *);
+        void *rtc_clock_context;
+        bool rtc_clock_error;
         uint32_t rtc_second_length;
         uint32_t clock_rate;
         uint32_t unmultiplied_clock_rate;
@@ -951,7 +954,11 @@ void GB_gbs_switch_track(GB_gameboy_t *gb, uint8_t track);
 int GB_save_battery_size(GB_gameboy_t *gb);
 int GB_save_battery_to_buffer(GB_gameboy_t *gb, uint8_t *buffer, size_t size);
 int GB_save_battery(GB_gameboy_t *gb, const char *path);
-int GB_apply_rtc_offset(GB_gameboy_t *gb, int64_t offset_seconds);
+/* Integral: injected UTC, independent of emulated cycles; not serialized. */
+void GB_set_rtc_clock_callback(GB_gameboy_t *gb, uint64_t (*callback)(void *), void *context);
+uint64_t GB_rtc_now(GB_gameboy_t *gb);
+void GB_rtc_sync(GB_gameboy_t *gb);
+bool GB_rtc_has_error(GB_gameboy_t *gb);
 
 void GB_load_battery_from_buffer(GB_gameboy_t *gb, const uint8_t *buffer, size_t size);
 int GB_load_battery(GB_gameboy_t *gb, const char *path);

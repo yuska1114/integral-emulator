@@ -253,3 +253,5 @@ PYTHONPATH=src python3 scripts/test_pwa_mobile.py --help
 ```
 
 各コマンドにはPlaywrightと`--output`が必要です。`--output`は新しい非公開フォルダーを指定してください。生成したテストアカウント・設定・APIデータはWebへ公開しません。Trade試験では両SAVのrevision/hashとFINISHEDを確認し、キャンセル・切断・不一致の場合はSAVが確定されないことを確認します。
+
+GB/Mobile/ROOMのRTCはServer UTCを基準に管理します。RTC規約と実機確認項目は[RTC管理規約](../docs/RTC_MANAGEMENT.md)を参照してください。申告Client版は0.5.0-betaです。

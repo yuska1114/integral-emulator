@@ -268,7 +268,7 @@ void integral_gb_runtime_menu_draw(SDL_Renderer *renderer, const IntegralGBRunti
         "HOST",
         "PORT",
         "CLIENT CART",
-        "RTC OFFSET",
+        "RTC CLOCK",
         "DISPLAY SCALE",
     };
     const char *slot2_cart = menu->slot2_rom[0] == '\0' ? "<CLIENT UPLOAD>" : menu->slot2_rom;
@@ -276,15 +276,13 @@ void integral_gb_runtime_menu_draw(SDL_Renderer *renderer, const IntegralGBRunti
     const char *slot2_source = menu->client_sends_slot2_paths
                                    ? "UPLOAD SLOT1"
                                    : "RECEIVE ONLY";
-    char rtc_offset[32];
     char speed_value[16];
     char display_scale[16];
     snprintf(speed_value, sizeof(speed_value), "x%u", menu->speed_multiplier);
     integral_display_scale_format(menu->display_scale, display_scale, sizeof(display_scale));
-    integral_gb_runtime_menu_format_rtc_offset(menu->rtc_offset_minutes, rtc_offset, sizeof(rtc_offset));
     bool self_features = menu->mode == INTEGRAL_GB_RUNTIME_MODE_SELF;
     const char *speed_display = self_features ? speed_value : "SELF ONLY";
-    const char *rtc_offset_value = self_features ? rtc_offset : "SELF ONLY";
+    const char *rtc_value = "REAL TIME";
     const char *values[] = {
         "PRESS A",
         menu->slot1_rom,
@@ -295,7 +293,7 @@ void integral_gb_runtime_menu_draw(SDL_Renderer *renderer, const IntegralGBRunti
         menu->host,
         menu->port,
         slot2_source,
-        rtc_offset_value,
+        rtc_value,
         display_scale,
     };
 

@@ -80,7 +80,7 @@ MOBILE_SESSION_CONTRACT_TEST_TARGET := $(BUILD_DIR)/mobile_session_contract_test
 CLIENT_CONFIG_CONTROLLER_TEST_TARGET := $(BUILD_DIR)/client_config_controller_test$(EXEEXT)
 CREDENTIAL_STORE_TEST_TARGET := $(BUILD_DIR)/credential_store_test$(EXEEXT)
 HTTP_SOURCES := http_client.c http_payload_codec.c http_transport.c api_account.c api_rom_save.c api_room.c api_mobile.c api_fixed_host.c
-HTTP_HEADERS := http_client.h http_client_internal.h http_payload_codec.h http_transport.h client_version.h
+HTTP_HEADERS := ../runtimes/common/rtc_clock.h http_client.h http_client_internal.h http_payload_codec.h http_transport.h client_version.h
 SOURCES := login_client.c client_app.c client_local.c client_view.c client_runtime_support.c client_log.c client_diagnostics.c client_save_sync.c client_save_outbox.c client_launch_n64_local.c client_launch_gb_mobile_prepare.c client_launch_gb_mobile.c client_launch_gb_local.c client_account.c client_user_config.c client_rom_catalog.c client_rom_editor.c client_rom_registration.c client_file_io.c client_key_config.c client_ui_common.c client_ui_account.c client_ui_menu.c sdl_text.c sdl_unicode_text.c $(HTTP_SOURCES) client_config.c credential_store.c rom_metadata.c \
 	client_room_common.c client_room_link.c client_room_n64.c ../runtimes/common/transfer_sav_ipc.c \
 	media_relay_client.c media_codec.c media_h264.c n64_runtime_media_stream.c room_poll_worker.c \

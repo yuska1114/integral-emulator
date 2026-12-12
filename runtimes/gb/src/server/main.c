@@ -1,5 +1,6 @@
 /* SPDX-FileCopyrightText: 2026 yuska (GitHub: @yuska1114) */
 /* SPDX-License-Identifier: GPL-3.0-or-later */
+#include "../../../common/rtc_clock.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <signal.h>
@@ -528,10 +529,9 @@ int main(int argc, char **argv)
     printf("  remote input dual: %s\n", options.remote_input_dual_enabled ? "on" : "off");
     printf("  local audio: %s\n", options.local_audio_enabled ? "on" : "off");
     printf("  audio queue cap: %u ms\n", options.audio_max_ms);
-    int64_t effective_rtc_offset_seconds = options.rtc_offset_seconds + (int64_t)options.rtc_offset_minutes * 60;
-    printf("  rtc offset: %+lld second(s)%s\n",
-           (long long)effective_rtc_offset_seconds,
-           options.self_mode ? "" : " (dual-slot experimental)");
+    if (!integral_rtc_set_process_anchor(options.rtc_clock)) {
+        fprintf(stderr, "Invalid RTC clock anchor\n"); return 1;
+    }
     IntegralGBRuntimeSlot *slot1 = calloc(1, sizeof(*slot1));
     IntegralGBRuntimeSlot *slot2 = calloc(1, sizeof(*slot2));
     if (!slot1 || !slot2) {
@@ -580,10 +580,6 @@ int main(int argc, char **argv)
         free_slot_heap(&slot1);
         free_slot_heap(&slot2);
         return 1;
-    }
-    if (effective_rtc_offset_seconds != 0) {
-        int rtc_result = integral_gb_runtime_slot_apply_rtc_offset_seconds(slot1, effective_rtc_offset_seconds);
-        printf("  slot1 rtc offset: %s\n", rtc_result > 0 ? "applied" : "not supported");
     }
     bool slot2_ready = false;
 
@@ -698,23 +694,7 @@ int main(int argc, char **argv)
             free_slot_heap(&slot2);
             return 1;
         }
-        if (effective_rtc_offset_seconds != 0) {
-            int rtc_result = integral_gb_runtime_slot_apply_rtc_offset_seconds(slot2, effective_rtc_offset_seconds);
-            printf("  slot2 rtc offset: %s\n", rtc_result > 0 ? "applied" : "not supported");
-        }
-        if (slot2_from_client && client_slot2_unix_time != 0) {
-            int64_t client_delta_seconds = (int64_t)(uint64_t)client_slot2_unix_time - (int64_t)time(NULL);
-            if (client_delta_seconds == 0) {
-                printf("  slot2 client rtc sync: no adjustment needed (+0 second(s))\n");
-            }
-            else {
-                int rtc_result = integral_gb_runtime_slot_apply_rtc_offset_seconds(slot2, client_delta_seconds);
-                printf("  slot2 client rtc sync: %s (%+lld second(s))\n",
-                       rtc_result > 0 ? "applied" : "not supported",
-                       (long long)client_delta_seconds);
-            }
-        }
-        slot2_ready = true;
+            slot2_ready = true;
     }
 
     printf("  slot instances: initialized\n");

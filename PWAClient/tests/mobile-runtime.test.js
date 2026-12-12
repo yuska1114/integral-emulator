@@ -2,7 +2,7 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';
 import {MobileEmulator} from '../mobile-emulator.js';import {validateMobileContract} from '../mobile-session.js';import {mobileProbeROM,mobileContract} from './mobile-fixture.js';
 globalThis.ResizeObserver=class {observe(){}};
-function core(){const e=new MobileEmulator({getContext:()=>({clearRect(){}}),parentElement:{classList:{toggle(){}}}},()=>0,()=>{});e.fitDisplay=()=>{};return e;}
+function core(){const e=new MobileEmulator({getContext:()=>({clearRect(){}}),parentElement:{classList:{toggle(){}}}},()=>0,()=>{});e.clock=()=>1800000000000000;e.fitDisplay=()=>{};return e;}
 test('Mobile WASM executes serial adapter, virtual DNS and stateful HTTP, audio and battery; reset/restart clean up',async()=>{
   const emulator=core();await emulator.initialize();const raw=await mobileContract(),contract=await validateMobileContract(raw,raw);
   emulator.options={sgbEnabled:false,irOffDelayTicks:64};emulator.loadMobile(mobileProbeROM(),new Uint8Array(8192).fill(255),contract);

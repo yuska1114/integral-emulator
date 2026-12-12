@@ -618,6 +618,8 @@ static bool finish_host_session(const Options *options,
                                 uint32_t *sequence,
                                 char *error, size_t error_size)
 {
+    if (getenv("INTEGRAL_RTC_CLOCK") &&
+        integral_gb_runtime_link_engine_set_time(engine, integral_rtc_now_seconds(NULL))) return false;
     IntegralGBRuntimeLinkSnapshot snapshot = {0};
     IntegralGBRuntimeFixedHostResult result = {0};
     uint8_t terminal[INTEGRAL_MEDIA_GB_TERMINAL_BYTES];

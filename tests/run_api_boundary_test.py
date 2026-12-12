@@ -28,6 +28,8 @@ def main() -> int:
                 assert payload == {"username": "version-test", "password": "synthetic-password",
                                    "server_id": "primary", "client_version": client_version}
                 assert self.headers.get("Authorization") is None
+            elif self.path == "/time":
+                assert self.headers.get("Authorization") is None
             else:
                 assert self.headers["Authorization"] == "Bearer synthetic-token"
             self.send_response(reply["status"])
@@ -63,6 +65,13 @@ def main() -> int:
         count += 1
 
     try:
+        valid_time = {"server_time": {"unix_time_us": 1800000000123456, "rtc_policy": "utc-monotonic-v1"}}
+        run("rtc-clock", "ok", valid_time)
+        run("rtc-clock", "error", {"server_time": {"unix_time": 1800000000}})
+        for field, value in [("unix_time_us", -1), ("unix_time_us", 1), ("rtc_policy", "unsupported")]:
+            bad_time = copy.deepcopy(valid_time)
+            bad_time["server_time"][field] = value
+            run("rtc-clock", "error", bad_time)
         run("login-version", "ok", {"token": "synthetic-token", "username": "version-test"})
         run("login-version", "error", {"error": {"code": "client_version_not_allowed",
             "message": "ASK SERVER ADMIN FOR SUPPORTED VERSION"}}, status=426)

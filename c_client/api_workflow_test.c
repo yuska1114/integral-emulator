@@ -2,6 +2,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include "http_client.h"
 #include "client_version.h"
+#include "../runtimes/common/rtc_clock.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -22,6 +23,17 @@ int main(int argc, char **argv)
     const char *url = argv[1], *token = argv[2], *mode = argv[3];
     char error[256] = "", state[128] = "";
     int rc = -1;
+    if (!strcmp(mode, "rtc-clock")) {
+        char anchor[64];
+        rc = integral_api_get_rtc_clock(url, anchor, sizeof(anchor), error, sizeof(error));
+        if (!strcmp(argv[4], "ok")) {
+            unsigned long long utc = 0, mono = 0; char extra;
+            if (rc || sscanf(anchor, "%llu:%llu%c", &utc, &mono, &extra) != 2 ||
+                utc < 1800000000123456ULL || utc > 1800000010123456ULL ||
+                !integral_rtc_set_process_anchor(anchor) || integral_rtc_now_seconds(NULL) < 1800000000ULL) return 1;
+        } else if (rc == 0 || anchor[0]) return 1;
+        return 0;
+    }
     if (!strcmp(mode, "login-version")) {
         char result_token[512], username[128];
         int change = 0, allow_import = 0;

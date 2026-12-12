@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // GB fixed-Host v2 ABI carried by the existing v1 control protocol.
 export const PROTOCOL = "gb_runtime_fixed_host_v1";
-export const BUILD = "integral-gb-runtime-fixed-host-v2";
+export const BUILD = "integral-gb-runtime-fixed-host-utc-v1";
 export const SCOPE = "gb-runtime-fixed-host-media-v1";
 export const TYPES = {CONFIG:2, VIDEO:3, AUDIO:4, INPUT:5, ACK:6, PING:7, PONG:8, STATE:9, TERMINAL:12, TERMINAL_ACK:13};
 const MAX_PAYLOAD = 2*1024*1024;

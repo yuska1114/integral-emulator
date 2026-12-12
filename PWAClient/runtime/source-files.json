@@ -71,5 +71,6 @@
   "runtimes/gb/third_party/libmobile/serial.c",
   "runtimes/gb/third_party/libmobile/serial.h",
   "runtimes/gb/third_party/libmobile/util.c",
-  "runtimes/gb/third_party/libmobile/util.h"
+  "runtimes/gb/third_party/libmobile/util.h",
+  "runtimes/common/rtc_clock.h"
 ]

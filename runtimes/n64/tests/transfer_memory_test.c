@@ -68,7 +68,7 @@ static void protocol_test(void)
     assert(!transfer_sav_receive(take,boundary,"boundary",&received));
     assert(received.lengths[0]==TRANSFER_SAV_MAX && received.lengths[1]==TRANSFER_SAV_MAX);
     unsigned char rtc[48];
-    assert(transfer_pak_memory_rtc(1,131072,received.saves[0].data,received.lengths[0],rtc)>=0);
+    assert(transfer_pak_memory_rtc(1,131072,received.saves[0].data,received.lengths[0],rtc)==-1);
     transfer_sav_pair_clear(&received);
     limit.lengths[0]++;
     assert(transfer_sav_send(store,boundary,"boundary",&limit)!=0);
@@ -80,10 +80,10 @@ static void protocol_test(void)
     puts("128 KiB + 48-byte RTC accepted; sender/receiver maximum + 1 rejected PASS");
     unsigned char ram[32768+48]={0},clock[48];
     assert(transfer_pak_memory_rtc(1,32768,ram,32767,clock)==-1);
-    assert(transfer_pak_memory_rtc(1,32768,ram,32768,clock)==1);
+    assert(transfer_pak_memory_rtc(1,32768,ram,32768,clock)==-1);
     memset(ram+32768,0xff,48);
-    assert(transfer_pak_memory_rtc(1,32768,ram,sizeof(ram),clock)==1);
-    assert(clock[0]<60 && clock[4]<60 && clock[8]<24);
+    assert(transfer_pak_memory_rtc(1,32768,ram,sizeof(ram),clock)==-1);
+    assert(ram[32768] == 0xff); /* No silent repair of corrupt RTC. */
     assert(transfer_pak_memory_rtc(0,32768,ram,32768,clock)==0);
     TransferSavPair p,out; Bytes b={0}; fill(&p,1);
     assert(transfer_sav_send(store,&b,"session_test",&p)==0);

@@ -223,14 +223,14 @@ int main(int argc, char **argv)
         strcmp(fixed_remote_title, "catalog_beta") != 0 ||
         strcmp(fixed_host_header, "ALPHA CORE") != 0 ||
         strcmp(fixed_remote_header, "BETA CORE") != 0 ||
-        strcmp(fixed_runtime_build, "integral-gb-runtime-fixed-host-v2") != 0 ||
+        strcmp(fixed_runtime_build, "integral-gb-runtime-fixed-host-utc-v1") != 0 ||
         strcmp(fixed_state, "PREFLIGHT") != 0) {
         fprintf(stderr, "fixed Host manifest failed: %s\n", error);
         return 1;
     }
     if (integral_api_gb_runtime_fixed_host_submit_preflight(
             argv[1], "current-token", "fixed-session", fixed_digest,
-            "integral-gb-runtime-fixed-host-v2", gb_runtime_fixed_host_title,
+            "integral-gb-runtime-fixed-host-utc-v1", gb_runtime_fixed_host_title,
             fixed_host_platform, fixed_host_header,
             fixed_remote_title, fixed_remote_platform, fixed_remote_header,
             fixed_state, sizeof(fixed_state),

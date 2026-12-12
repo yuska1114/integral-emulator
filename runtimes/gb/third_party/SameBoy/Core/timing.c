@@ -296,12 +296,40 @@ static void timers_run(GB_gameboy_t *gb, uint8_t cycles)
     }
 }
 
+uint64_t GB_rtc_now(GB_gameboy_t *gb)
+{
+    return gb->rtc_clock_callback ? gb->rtc_clock_callback(gb->rtc_clock_context) : (uint64_t)time(NULL);
+}
+
+void GB_set_rtc_clock_callback(GB_gameboy_t *gb, uint64_t (*callback)(void *), void *context)
+{
+    gb->rtc_clock_callback = callback;
+    gb->rtc_clock_context = context;
+    gb->last_rtc_second = GB_rtc_now(gb);
+    if (callback && gb->last_rtc_second < 852076800) gb->rtc_clock_error = true;
+    gb->rtc_cycles = 0;
+}
+
+bool GB_rtc_has_error(GB_gameboy_t *gb) { return gb->rtc_clock_error; }
+
+void GB_rtc_sync(GB_gameboy_t *gb)
+{
+    if (!gb->cartridge_type || gb->rtc_clock_error ||
+        (!gb->cartridge_type->has_rtc && gb->cartridge_type->mbc_type != GB_HUC3)) return;
+    if (gb->rtc_clock_callback || gb->rtc_mode == GB_RTC_MODE_SYNC_TO_HOST)
+    {
+        uint64_t now = GB_rtc_now(gb);
+        if (gb->rtc_clock_callback && now < 852076800) gb->rtc_clock_error = true;
+        else GB_rtc_set_time(gb, now);
+    }
+}
+
 void GB_set_rtc_mode(GB_gameboy_t *gb, GB_rtc_mode_t mode)
 {
     if (gb->rtc_mode != mode) {
         gb->rtc_mode = mode;
         gb->rtc_cycles = 0;
-        gb->last_rtc_second = time(NULL);
+        gb->last_rtc_second = GB_rtc_now(gb);
     }
 }
 
@@ -318,15 +346,13 @@ void GB_set_rtc_multiplier(GB_gameboy_t *gb, double multiplier)
 
 void GB_rtc_set_time(GB_gameboy_t *gb, uint64_t current_time)
 {
+    /* Never rewind registers in response to a clock sample. */
+    if (current_time <= gb->last_rtc_second) return;
     if (gb->cartridge_type->mbc_type == GB_HUC3) {
-        while (gb->last_rtc_second / 60 < current_time / 60) {
-            gb->last_rtc_second += 60;
-            gb->huc3.minutes++;
-            if (gb->huc3.minutes == 60 * 24) {
-                gb->huc3.days++;
-                gb->huc3.minutes = 0;
-            }
-        }
+        uint64_t minutes = current_time / 60 - gb->last_rtc_second / 60 + gb->huc3.minutes;
+        gb->huc3.days += (uint16_t)(minutes / (60 * 24));
+        gb->huc3.minutes = minutes % (60 * 24);
+        gb->last_rtc_second = current_time;
         return;
     }
     
@@ -338,8 +364,28 @@ void GB_rtc_set_time(GB_gameboy_t *gb, uint64_t current_time)
         running = (gb->rtc_real.high & 0x40) == 0;
     }
     
-    if (!running) return;
+    if (!running) {
+        /* Account for the HALT interval so clearing HALT cannot catch it up. */
+        gb->last_rtc_second = current_time;
+        return;
+    }
     
+    /* Normal MBC3/MBC30 counters can advance years without a seconds loop. */
+    if (gb->cartridge_type->mbc_type != GB_TPP1 && gb->rtc_real.seconds < 60 &&
+        gb->rtc_real.minutes < 60 && gb->rtc_real.hours < 24) {
+        uint64_t elapsed = current_time - gb->last_rtc_second;
+        uint64_t total = elapsed + gb->rtc_real.seconds + 60u * gb->rtc_real.minutes +
+            3600u * gb->rtc_real.hours + 86400u * (gb->rtc_real.days + 256u * (gb->rtc_real.high & 1));
+        uint64_t days = total / 86400u;
+        gb->rtc_real.seconds = total % 60;
+        gb->rtc_real.minutes = total / 60 % 60;
+        gb->rtc_real.hours = total / 3600 % 24;
+        gb->rtc_real.days = days & 255;
+        gb->rtc_real.high = (gb->rtc_real.high & 0xfe) | ((days >> 8) & 1);
+        if (days >= 512) gb->rtc_real.high |= 0x80;
+        gb->last_rtc_second = current_time;
+        return;
+    }
     while (gb->last_rtc_second + 60 * 60 * 24 < current_time) {
         gb->last_rtc_second += 60 * 60 * 24;
         if (gb->cartridge_type->mbc_type == GB_TPP1) {
@@ -398,12 +444,18 @@ static void rtc_run(GB_gameboy_t *gb, uint8_t cycles)
     time_t current_time = 0;
     uint32_t rtc_second_length = unlikely(gb->rtc_second_length)? gb->rtc_second_length : GB_get_unmultiplied_clock_rate(gb) * 2;
     
+    if (gb->rtc_clock_callback) {
+        if (gb->rtc_cycles < GB_get_unmultiplied_clock_rate(gb) / 16) return;
+        gb->rtc_cycles = 0;
+        GB_rtc_sync(gb);
+        return;
+    }
     switch (gb->rtc_mode) {
         case GB_RTC_MODE_SYNC_TO_HOST:
             // Sync in a 1/32s resolution
             if (gb->rtc_cycles < GB_get_unmultiplied_clock_rate(gb) / 16) return;
             gb->rtc_cycles -= GB_get_unmultiplied_clock_rate(gb) / 16;
-            current_time = time(NULL);
+            current_time = GB_rtc_now(gb);
             break;
         case GB_RTC_MODE_ACCURATE:
             if (gb->cartridge_type->mbc_type != GB_HUC3 && (gb->rtc_real.high & 0x40)) {

@@ -28,7 +28,12 @@ emcc -O3 -std=gnu11 -Wno-multichar -D_GNU_SOURCE -DGB_INTERNAL "-DGB_VERSION=\"$
  runtimes/gb/src/serial/serial_peripheral.c runtimes/gb/src/common/file_util.c "${sources[@]}" \
  -sMODULARIZE=1 -sEXPORT_ES6=1 -sEXPORT_NAME=createRoomHost -sENVIRONMENT=worker,node \
  -sALLOW_MEMORY_GROWTH=1 -sMAXIMUM_MEMORY=268435456 -sSTACK_SIZE=1048576 -sFILESYSTEM=1 \
- -sEXPORTED_FUNCTIONS='["_malloc","_free","_room_host_start","_room_host_stop","_room_host_step","_room_host_phase","_room_host_frame","_room_host_frame_ms","_room_host_width","_room_host_height","_room_host_suppressed","_room_host_pixels","_room_host_audio","_room_host_audio_frames","_room_host_checkpoint","_room_host_report_json","_room_host_candidate","_room_host_candidate_size"]' \
+ -sEXPORTED_FUNCTIONS='["_malloc","_free","_room_host_start","_room_host_set_time","_room_host_stop","_room_host_step","_room_host_phase","_room_host_frame","_room_host_frame_ms","_room_host_width","_room_host_height","_room_host_suppressed","_room_host_pixels","_room_host_audio","_room_host_audio_frames","_room_host_checkpoint","_room_host_report_json","_room_host_candidate","_room_host_candidate_size"]' \
  -sEXPORTED_RUNTIME_METHODS='["HEAPU8","HEAP16","UTF8ToString","FS"]' \
  -o PWAClient/runtime/room-host.js
+python3 - <<'PY_TRIM'
+from pathlib import Path
+p = Path("PWAClient/runtime/room-host.js")
+p.write_text("\n".join(line.rstrip() for line in p.read_text().split("\n")))
+PY_TRIM
 chmod 0644 PWAClient/runtime/room-host.wasm

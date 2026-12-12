@@ -67,6 +67,7 @@ test("pause/resume replaces the audio path without resetting either GB or their 
   }}, () => 0, error => { throw error; });
   emulator.draw = () => {};
   t.after(() => emulator.close());
+  emulator.clock=()=>1800000000000000;
   await emulator.initialize();
   await emulator.prepareAudio(0.7);
   const context = emulator.audio;
