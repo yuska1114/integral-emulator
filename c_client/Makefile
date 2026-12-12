@@ -110,6 +110,7 @@ CLIENT_HEADERS := client_state.h client_version.h client_app.h client_local.h cl
 	gb_runtime_fixed_host_child_runtime.h $(GB_ENGINE_HEADERS)
 CLIENT_HEADERS += client_screenshots.h windows_process.h ../runtimes/gb/src/common/utf8_file.h
 CLIENT_HEADERS += ../runtimes/common/transfer_sav_ipc.h
+CLIENT_HEADERS += ../runtimes/common/reset_confirmation.h
 
 .PHONY: all gb-runtime-fixed-host-product gb-runtime-fixed-host-product-smoke gb-runtime-fixed-host-trade-terminal-smoke gb-runtime-fixed-host-runtime-test gb-runtime-fixed-host-product-runtime-test gb-runtime-fixed-host-snapshot-ipc-test gb-runtime-fixed-host-result-ipc-test gb-runtime-fixed-host-scheduler-test gb-runtime-fixed-host-rom-resolver-test rom-metadata-test client-config-controller-test credential-store-test clean smoke media-relay-smoke media-codec-test media-foundation-probe media-h264-test media-h264-interop room-poll-worker-test current-api-contract-test room-matching-response-test mobile-session-contract-test n64-runtime-stop-process-test
 

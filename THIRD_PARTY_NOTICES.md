@@ -10,6 +10,8 @@ IR受信OFF遅延を追加しています。0指定で上流動作となり、�
 
 ## 収録コンポーネント
 
+`mupen64plus-core-reset-confirmation.patch`（GPL-2.0-or-later）は、既存のSTOP確認ダイアログを利用して、Integralの設定に応じたリセット確認を追加します。パッチの適用順・SHA-256は`THIRD_PARTY_LOCK.json`へ記録し、元ソースの著作権・ライセンス表示と変更通知を維持しています。
+
 | コンポーネント | 収録場所 | revision・整合性記録 | ライセンス原文 |
 | --- | --- | --- | --- |
 | SameBoy | `runtimes/gb/third_party/SameBoy/` | `THIRD_PARTY_LOCK.json` | `runtimes/gb/third_party/SameBoy/LICENSE` |

@@ -68,6 +68,8 @@ all: runtime
 
 runtime: $(RUNTIME_BIN)
 
+$(RUNTIME_BIN): ../../../common/reset_confirmation.h
+
 test: $(MOBILE_CORE_TEST_BIN) $(MOBILE_RUNTIME_HOST_TEST_BIN) $(MOBILE_ROUTE_ENGINE_TEST_BIN)
 	$(MOBILE_CORE_TEST_BIN)
 	$(MOBILE_RUNTIME_HOST_TEST_BIN)

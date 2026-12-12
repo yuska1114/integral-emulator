@@ -21,6 +21,21 @@ int main(void)
     snprintf(path, sizeof(path), "%s/integral_client.conf", directory);
 #endif
     (void)remove(path);
+    if (!integral_config_confirm_reset(path)) return 80;
+    const char *confirm_values[] = {"0", "1", "invalid", "", "-1"};
+    for (unsigned i = 0; i < 5; i++) {
+        FILE *file = fopen(path, "w");
+        if (!file) return 81;
+        fprintf(file, "reset.confirm=%s\n", confirm_values[i]); fclose(file);
+        if (integral_config_confirm_reset(path) != (i != 0)) return 82;
+        IntegralConfigWindow w = {.width = 720, .height = 480};
+        if (integral_config_save_window(path, &w) != 0 ||
+            integral_config_confirm_reset(path) != (i != 0)) return 83;
+        IntegralConfigLaunchPresets presets = {0};
+        if (integral_config_save_launch_presets(path, &presets) != 0 ||
+            integral_config_confirm_reset(path) != (i != 0)) return 84;
+    }
+    (void)remove(path);
     if (integral_config_ir_off_delay(path) != 32) return 50;
     if (!integral_config_sgb_enabled(path)) return 54;
     const char *ir_values[] = {"0", "32", "256", "-1", "257", "32junk", ""};

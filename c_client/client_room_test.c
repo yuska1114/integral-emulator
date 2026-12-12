@@ -99,6 +99,9 @@ static int n64_rom_preset_test(const char *self, const char *directory)
     memset(&previous, 0, sizeof(previous));
     strcpy(previous.rom_path, "nested/sample-b.z64");
     assert(integral_config_save_n64_rom("client_local.conf", &previous) == 0);
+    FILE *reset_config = fopen("client_local.conf", "a");
+    assert(reset_config); fputs("reset.confirm=0\n", reset_config); assert(fclose(reset_config) == 0);
+    assert(SDL_setenv("INTEGRAL_PRESET_EXPECT_CONFIRM", "0", 1) == 0);
     app_state_init(&app, "client.conf");
     app.login.selected = FIELD_LOCAL_MODE;
     handle_login_key(&app, &enter);
@@ -235,6 +238,7 @@ static int game_rom_preset_test(const char *self, const char *directory)
     assert(app.local.mobile_slot_index == 3);
     app.local.gb_screen_selected = 0; handle_gb_mode_key(&app, &enter);
     assert(!app.local.local_monitor && !strcmp(app.login.status, "REGISTER SLOT1 AND LOGIN FIRST"));
+    assert(!strcmp(getenv("INTEGRAL_EMULATOR_CONFIRM_RESET"), "1"));
     assert(integral_config_load_launch_presets("user-a.conf", &actual) == 0);
     assert(!memcmp(&actual, &presets, sizeof(actual)));
     app.catalog.rom_slots[7] = app.catalog.rom_slots[1];
@@ -252,6 +256,9 @@ static int game_rom_preset_test(const char *self, const char *directory)
     strcpy(offline.gb[0].rom_path, "nested/b.gbc"); strcpy(offline.gb[1].rom_path, "c.gbc");
     offline.n64 = presets.n64;
     assert(integral_config_save_launch_presets("client_local.conf", &offline) == 0);
+    FILE *reset_config = fopen("client_local.conf", "a");
+    assert(reset_config); fputs("reset.confirm=0\n", reset_config); assert(fclose(reset_config) == 0);
+    assert(SDL_setenv("INTEGRAL_PRESET_EXPECT_CONFIRM", "0", 1) == 0);
     app_state_init(&app, "client.conf"); app.login.selected = FIELD_LOCAL_MODE;
     handle_login_key(&app, &enter); app.local.play_game_mode_selected = 0;
     handle_play_game_mode_key(&app, &enter);
@@ -294,7 +301,12 @@ static int game_rom_preset_test(const char *self, const char *directory)
 /* Real ROOM functions and disposable child; no server or user SAV. */
 int main(int argc, char **argv)
 {
-    if (argc > 2 && (!strcmp(argv[1], "--rom") || !strcmp(argv[1], "--rom1")) && getenv("INTEGRAL_N64_PRESET_TEST_CHILD")) return 0;
+    if (argc > 2 && (!strcmp(argv[1], "--rom") || !strcmp(argv[1], "--rom1")) && getenv("INTEGRAL_N64_PRESET_TEST_CHILD")) {
+        const char *expected = getenv("INTEGRAL_PRESET_EXPECT_CONFIRM");
+        if (expected) assert(getenv("INTEGRAL_EMULATOR_CONFIRM_RESET") &&
+                             !strcmp(getenv("INTEGRAL_EMULATOR_CONFIRM_RESET"), expected));
+        return 0;
+    }
     if (argc == 3 && !strcmp(argv[1], "--n64-rom-preset")) return n64_rom_preset_test(argv[0], argv[2]);
     if (argc == 3 && !strcmp(argv[1], "--game-rom-preset")) return game_rom_preset_test(argv[0], argv[2]);
     (void)argc;

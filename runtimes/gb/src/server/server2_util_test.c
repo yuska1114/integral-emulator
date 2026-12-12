@@ -31,20 +31,33 @@ static IntegralGBRuntimeVideoWindowPollResult injected_poll(
     IntegralGBRuntimeVideoWindow *window, IntegralGBRuntimeInputRouter *input,
     const IntegralGBRuntimeSlot *a, const IntegralGBRuntimeSlot *b)
 {
-    IntegralGBRuntimeVideoWindowPollResult result =
-        integral_gb_runtime_video_window_poll(window, input, a, b);
-    if (polls++ == 0) {
+    unsigned phase = polls++;
+    if (phase < 2) {
+        assert(reset_count == 0);
         SDL_Event event = {.type = SDL_KEYDOWN};
         event.key.keysym.sym = input->reset_key;
-        assert(integral_gb_runtime_input_router_handle_event(input, &event));
-        event.key.keysym.sym = input->screenshot_key;
-        assert(integral_gb_runtime_input_router_handle_event(input, &event));
+        assert(SDL_PushEvent(&event) == 1);
+        event.type = SDL_KEYUP;
+        assert(SDL_PushEvent(&event) == 1);
+        event.type = SDL_KEYDOWN;
+        if (phase == 1) {
+            event.key.keysym.sym = SDLK_RIGHT;
+            assert(SDL_PushEvent(&event) == 1);
+        }
+        event.key.keysym.sym = SDLK_RETURN;
+        assert(SDL_PushEvent(&event) == 1);
     }
-    return result;
+    if (phase == 2) {
+        assert(reset_count == 2);
+        SDL_Event event = {.type = SDL_KEYDOWN}; event.key.keysym.sym = input->screenshot_key;
+        assert(SDL_PushEvent(&event) == 1);
+    }
+    return integral_gb_runtime_video_window_poll(window, input, a, b);
 }
 
 int main(int argc, char **argv)
 {
+    assert(SDL_setenv("INTEGRAL_EMULATOR_CONFIRM_RESET", "1", 1) == 0);
     int result = server_program_main(argc, argv);
     assert(result == 0 && reset_count == 2 && reset_slots[0] != reset_slots[1]);
     puts("SERVER2 real main-loop reset of both slots and capture PASS");

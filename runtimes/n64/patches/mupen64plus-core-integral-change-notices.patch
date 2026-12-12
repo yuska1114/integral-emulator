@@ -143,7 +143,7 @@
   *   Mupen64Plus homepage: https://mupen64plus.org/                        *
 --- a/src/main/eventloop.c
 +++ b/src/main/eventloop.c
-@@ -1,3 +1,13 @@
+@@ -1,3 +1,15 @@
 +/*
 + * Integral Emulator modification notice (2026-09-30):
 + * 2026-08-18: mupen64plus-core-physical-hotkeys.patch:
@@ -152,6 +152,8 @@
 + *   Defer stop confirmation until the room lifecycle resolves.
 + * 2026-09-17: mupen64plus-core-util-keys.patch:
 + *   Handle screenshot and utility keys.
++ * 2026-12-11: mupen64plus-core-reset-confirmation.patch:
++ *   Confirm reset using the existing deferred stop dialog and input policy.
 + * Original upstream copyright and license notices follow unchanged.
 + */
  /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *

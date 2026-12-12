@@ -1,0 +1,91 @@
+# SPDX-FileCopyrightText: 2026 yuska (GitHub: @yuska1114)
+# SPDX-License-Identifier: GPL-2.0-or-later
+--- a/src/main/eventloop.c
++++ b/src/main/eventloop.c
+@@ -337,8 +337,21 @@
+     }
+ }
+ 
++static void request_reset_confirmation(void)
++{
++    if (SDL_AtomicGet(&l_stop_confirmation_state) != 0) return;
++    if (!ConfigGetParamBool(l_CoreEventsConfig, "Integral Confirm Reset")) {
++        main_reset(0);
++        return;
++    }
++    if (SDL_AtomicCAS(&l_stop_confirmation_state, 0, 3))
++        DebugMessage(M64MSG_STATUS, "N64 Runtime: RESET confirmation requested");
++}
++
+ void event_process_stop_confirmation(void)
+ {
++    int request = SDL_AtomicGet(&l_stop_confirmation_state);
++    if (request != 1 && request != 3) return;
+     const SDL_MessageBoxButtonData buttons[] = {
+         { SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT |
+               SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, 0, "NO" },
+@@ -348,7 +361,8 @@
+         SDL_MESSAGEBOX_WARNING,
+         NULL,
+         "N64 Runtime",
+-        "Stop emulation?\nUnsaved progress may be lost.",
++        request == 3 ? "Reset emulation?\nUnsaved progress may be lost." :
++                       "Stop emulation?\nUnsaved progress may be lost.",
+         2,
+         buttons,
+         NULL
+@@ -356,14 +370,16 @@
+     int button = 0;
+     int result;
+ 
+-    if (!SDL_AtomicCAS(&l_stop_confirmation_state, 1, 2))
++    if (!SDL_AtomicCAS(&l_stop_confirmation_state, request, 2))
+         return;
+ 
+-    DebugMessage(M64MSG_STATUS, "N64 Runtime: showing STOP confirmation dialog");
++    DebugMessage(M64MSG_STATUS, "N64 Runtime: showing %s confirmation dialog", request == 3 ? "RESET" : "STOP");
+     result = SDL_ShowMessageBox(&message, &button);
+     SDL_AtomicSet(&l_stop_confirmation_state, 0);
+-    if (result == 0 && button == 1)
+-        main_stop();
++    if (result == 0 && button == 1) {
++        if (request == 3) main_reset(0);
++        else main_stop();
++    }
+ }
+ 
+ /*********************************************************************************************************
+@@ -462,7 +478,7 @@
+                     else if (cmd == joyIncrement)
+                         main_state_inc_slot();
+                     else if (cmd == joyReset)
+-                        main_reset(0);
++                        request_reset_confirmation();
+                     else if (cmd == joySpeedDown)
+                         main_speeddown(5);
+                     else if (cmd == joySpeedUp)
+@@ -510,6 +526,7 @@
+ 
+ void event_initialize(void)
+ {
++    SDL_AtomicSet(&l_stop_confirmation_state, 0);
+ #ifndef NO_KEYBINDINGS
+     int i, j;
+ 
+@@ -641,6 +658,7 @@
+         sprintf(kbdSaveSlotHelpStr, "SDL keysym for save slot %i", slot);
+         ConfigSetDefaultInt(l_CoreEventsConfig, kbdSaveSlotStr, sdl_native2keysym(key), kbdSaveSlotHelpStr);
+     }
++    ConfigSetDefaultBool(l_CoreEventsConfig, "Integral Confirm Reset", 0, "Integral Frontend asks before reset when enabled.");
+     ConfigSetDefaultInt(l_CoreEventsConfig, kbdStop, sdl_native2keysym(SDL_SCANCODE_ESCAPE),          "SDL keysym for stopping the emulator");
+     ConfigSetDefaultInt(l_CoreEventsConfig, kbdFullscreen, sdl_native2keysym(SDL_NUM_SCANCODES),      "SDL keysym for switching between fullscreen/windowed modes");
+     ConfigSetDefaultInt(l_CoreEventsConfig, kbdSave, sdl_native2keysym(SDL_SCANCODE_F5),              "SDL keysym for saving the emulator state");
+@@ -735,7 +753,7 @@
+     else if (event_key_matches(keysym, kbdIncrement))
+         main_state_inc_slot();
+     else if (event_key_matches(keysym, kbdReset))
+-        main_reset(0);
++        request_reset_confirmation();
+     else if (event_key_matches(keysym, kbdSpeeddown))
+         main_speeddown(5);
+     else if (event_key_matches(keysym, kbdSpeedtoggle))
