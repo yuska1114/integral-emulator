@@ -1,7 +1,7 @@
 # INTEGRAL EMULATOR サーバー運用手順書
 
 この文書は、独立アプリケーション版INTEGRAL EMULATORサーバーの導入と日常運用を説明します。
-サーバーのバージョンは`0.3.1-beta`です。
+サーバーのバージョンは`0.4.0-beta`です。
 
 サーバーはPython HTTP APIと、GB／N64 ROOM用のMedia Relayで構成されます。
 インターネットへの外部公開、リバースプロキシ、ファイアウォール、ドメイン等の
@@ -11,7 +11,7 @@
 
 Serverの配布・インストール・起動にPWAClientは不要です。Server配布物にPWA資材やWASMビルド用のCソースを含めず、install.shもPWAを配置しません。API・認証・ROOM・Media Relay・Gatewayの機能は従来どおりです。
 
-PWAは同じリポジトリの`PWAClient/`で独立してビルド・配信・更新します。公開先は`/integral_emulator_pwa/`です。wakabaでは旧`/WAKABA/pwa/`をWeb配信設定で404にし、転送しません。互換用のPython配信helperは変更しませんが、PWA資材がないServer単独構成でも通常のAPIは起動します。PWA配信や更新権限はServerインストーラーの管理対象ではありません。[PWAの専用手順](../PWAClient/README.md)を参照してください。
+PWAは同じリポジトリの`PWAClient/`で独立してビルド・配信・更新します。互換用のPython配信helperは変更しませんが、PWA資材がないServer単独構成でも通常のAPIは起動します。PWAの公開先・配信設定・更新権限はServerインストーラーの管理対象ではありません。PWAを導入する場合は、別途PWA配布物の手順に従ってください。
 
 ## クライアント版の照合
 
@@ -30,7 +30,7 @@ INTEGRAL_EMULATOR_ALLOWED_CLIENT_VERSIONS=0.5.0-beta
 
 未送信・不一致はHTTP 426と`client_version_not_allowed`を返し、Clientには
 `ASK SERVER ADMIN FOR SUPPORTED VERSION`を表示します。利用者には対応版を案内してください。
-認証失敗・レート制限は従来どおり優先されます。既存ログインのトークンは失効させません。
+認証失敗・レート制限は従来どおり優先されます。検査が有効な場合、RTC対応版への切替前に発行したトークンでは再ログインを要求します。既存トークンをDBから削除する変更ではなく、検査を無効化した場合は従来の有効期限・失効条件に従います。
 自己申告値による互換性確認・更新案内であり、不正クライアントを排除する認証機構ではありません。
 
 ## ログイン認証期限
