@@ -21,6 +21,15 @@ export function saveRecoveryRecords(records, activeRecords = [], syncFailed = fa
   });
 }
 
+// IndexedDB getAll() sorts random save IDs, not cartridge/Transfer Pak roles.
+// Preserve the original binding order when acquiring a replacement N64 lease.
+export function orderSaveRecoveryRecords(records) {
+  const expected=records[0]?.groupSaveIDs || (records.length?[records[0].saveID]:[]);
+  const byID=new Map(records.map(record=>[record.saveID,record]));
+  if(!expected.length || expected.length!==records.length || new Set(expected).size!==expected.length || expected.some(id=>!byID.has(id)))throw new Error("未完了SAVの組み合わせを確認できません。端末内のSAVを保持しています。");
+  return expected.map(id=>byID.get(id));
+}
+
 export async function digest(data, algorithm = "SHA-256") {
   const bytes = await crypto.subtle.digest(algorithm, data);
   return Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, "0")).join("");
@@ -62,6 +71,7 @@ export function gbLaunchPreset(slots, preference) {
 }
 
 export async function inspectROM(file) {
+  if (/\.(z64|n64|v64)$/i.test(file.name)) return inspectN64ROM(file);
   if (!/\.(gb|gbc)$/i.test(file.name) || file.size < 0x150 || file.size > 8 * 1024 * 1024) {
     throw new Error("有効なGB / GBC ROM（最大8 MiB）を選んでください。");
   }
@@ -82,6 +92,18 @@ export async function inspectROM(file) {
     platform: "gb", region: data[0x14a] === 0 ? "JP" : data[0x14a] === 1 ? "WORLD" : "GB_UNKNOWN",
     rom_header_title: title, data,
   };
+}
+
+export async function inspectN64ROM(file) {
+  if (!/\.(z64|n64|v64)$/i.test(file.name) || file.size < 4096 || file.size > 64*1024*1024 || file.size%4) throw new Error("有効なN64 ROM（.z64 / .n64 / .v64、最大64 MiB）を選んでください。");
+  const data=new Uint8Array(await file.arrayBuffer());
+  const signature=Array.from(data.subarray(0,4)).map(x=>x.toString(16).padStart(2,'0')).join('');
+  const xor={'80371240':0,'37804012':1,'40123780':3}[signature];
+  if(xor===undefined)throw new Error("N64 ROMのバイト順ヘッダーが不正です。");
+  let title='';for(let offset=0x20;offset<0x34;offset++){const byte=data[offset^xor];if(!byte)break;if(byte<32||byte>126)throw new Error("N64 ROMのタイトルが不正です。");title+=String.fromCharCode(byte);}
+  title=title.trim();if(!/[a-z0-9]/i.test(title))throw new Error("N64 ROMヘッダータイトルがありません。");
+  const code=data[0x3e^xor],country=String.fromCharCode(code),region={J:'JP',E:'US',P:'EU',D:'EU',F:'EU',I:'EU',S:'EU',U:'EU',X:'EU',Y:'EU',A:'WORLD',B:'BR',C:'CN',K:'KR'}[country]||`N64_${code.toString(16).padStart(2,'0').toUpperCase()}`;
+  return {filename:file.name,sha256:await digest(data),sha1:await digest(data,'SHA-1'),platform:'n64',region,rom_header_title:title,data};
 }
 
 export class Storage {
@@ -144,12 +166,12 @@ export class SaveJournal {
     await this.store(record);
     return record;
   }
-  async beginMany(entries, lock) {
+  async beginMany(entries, lock, {executionMode="LOCAL_CLIENT"}={}) {
     const groupID = crypto.randomUUID(), groupSaveIDs = entries.map(entry=>entry.slot.save_id);
     const records = await Promise.all(entries.map(async ({slot,save,data})=>({
       key:this.key(slot.save_id),scope:this.scope,saveID:slot.save_id,filename:slot.filename,romHash:slot.sha256,
       revision:save.revision,baseHash:save.sha256,latest:{data:encode(data),hash:await digest(data)},pending:null,
-      lock,groupID,groupSaveIDs,
+      lock,groupID,groupSaveIDs,executionMode,
     })));
     await this.storeMany(records);return records;
   }

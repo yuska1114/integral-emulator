@@ -1,13 +1,13 @@
 # PWA Client
 
-iPhone / iPad、Android、PCブラウザー向けのGB / GBC / SGBクライアントです。
+iPhone / iPad、Android、PCブラウザー向けのGB / GBC / SGB / N64クライアントです。
 ログインして既存版と同じアカウント、8枠のROM登録情報、サーバーのSAVを使います。
-実行は1スロットと同じ端末内の2スロット通信に対応します。MOBILE MODE（モバイルアダプタGB・1スロット）にも対応します。LOCAL MODE、N64は対象外です。
+GB実行は1スロットと同じ端末内の2スロット通信に対応します。MOBILE MODE（モバイルアダプタGB・1スロット）とN64 MODE（Transfer Pakは最大4ポート）にも対応します。LOCAL MODEは対象外です。
 GB ROOMはPWA / Desktop間のHost・Remote接続に対応しています。ブラウザーごとのメディア対応と実機の制限は末尾を参照してください。
 
 ## 独立したソース・配信・更新
 
-PWAの所有範囲は`PWAClient/`です。ブラウザー用資材、専用の`tools/`、テスト、public asset一覧、WASMの共有Cソース一覧をここで管理します。ServerのPythonプログラム、設定、インストーラー、ServerのソースZIP・配備manifestはPWAのビルド・配備に使用しません。WASM再生成に必要な共通のC/GBエンジンとSameBoy・libmobileだけを、`runtime/source-files.json`に明記してソースZIPへ含めます。
+PWAの所有範囲は`PWAClient/`です。ブラウザー用資材、専用の`tools/`、テスト、public asset一覧、WASMの共有Cソース一覧をここで管理します。ServerのPythonプログラム、設定、インストーラー、ServerのソースZIP・配備manifestはPWAのビルド・配備に使用しません。WASM再生成に必要な共通のC/GBエンジンとSameBoy・libmobileを、`runtime/source-files.json`に明記してソースZIPへ含めます。N64の完全な対応ネイティブソースも`runtime/n64/source.tar.gz`として同じソースZIPへ含め、配布時にWASM・JS・ソースのハッシュを照合します。Git checkoutではN64用ビルド手順により、この生成アーカイブを用意してください。
 
 公開先は`/integral_emulator_pwa/`だけです。旧`/WAKABA/pwa/`は移行時に404とし、転送しません。ServerのAPI/ROOM/Relay/Gatewayのプログラムは変更しません。
 
@@ -15,7 +15,7 @@ PWAの所有範囲は`PWAClient/`です。ブラウザー用資材、専用の`t
 
 ```text
 PWAClient/
-├── public-assets.json          # 公開する37資材の一覧
+├── public-assets.json          # 公開する47資材の一覧
 ├── runtime/source-files.json   # WASM用の共有ソースだけを列挙
 └── tools/
     ├── build_runtime.sh / build_host_runtime.sh / build_mobile_runtime.sh
@@ -63,7 +63,7 @@ python3 /home/yuska/integral-pwa/releases/next/pwa-release/deploy.py --manifest-
 
 ## PWAバージョン
 
-PWA資材管理のバージョンは`0.2.1`です。ログイン画面の「最新版に更新」またはSETTINGSの「アプリを最新版に更新」から、ログイン前後ともに更新できます。SETTINGSの更新ボタンの右側に、現在実行している版を表示します。Server/C Clientのバージョンとは独立しています。`server.js`が送る`client_version: 0.5.0-beta`は既存Serverとの互換性の申告なので、このPWA版番号には置き換えません。
+PWA資材管理のバージョンは`0.2.2`です。ログイン画面の「最新版に更新」またはSETTINGSの「アプリを最新版に更新」から、ログイン前後ともに更新できます。SETTINGSの更新ボタンの右側に、現在実行している版を表示します。Server/C Clientのバージョンとは独立しています。`server.js`が送る`client_version: 0.5.0-beta`は既存Serverとの互換性の申告なので、このPWA版番号には置き換えません。
 
 正本は`PWAClient/package.json`の`version`です。通常の更新では次を実行してパッチ番号を1ずつ上げます。マイナー更新はpackage.jsonで次のマイナー版の`.0`を指定して同期します。更新ボタンを押すたびに版番号を増やす仕様ではありません。
 
@@ -257,3 +257,35 @@ PYTHONPATH=src python3 scripts/test_pwa_mobile.py --help
 GB/Mobile/ROOMのRTCはServer UTCを基準に管理します。RTC規約と実機確認項目は[RTC管理規約](../docs/RTC_MANAGEMENT.md)を参照してください。申告Client版は0.5.0-betaです。
 
 旧資材を公開先から除く移行では、builderへ`--remove-asset 相対パス`を対象ごとに明示します。削除予定の資材もchecksum検証・バックアップ・切り戻しの対象です。
+
+## N64 MODE（0.1.6）
+
+`PLAY GAME > N64 MODE`で登録済みのN64 ROMを選びます。端末にファイルがない場合は「ROMファイルを選択」で登録時と同じSHA-256の`.z64 / .n64 / .v64`を用意します。新規登録もROM REGISTERから可能です（最大64 MiB）。ROM本体はIndexedDBに保存し、サーバーへアップロードしません。
+
+TRANSFER PAKを開くと1P〜4Pそれぞれへ登録済みGB / GBCのROM・SAVを接続できます。同じ登録枠の重複は許可しません。同じROMを複数ポートへ使う場合は、SAVを分離するため別々の枠へ登録してください。N64カートリッジとすべての接続GBの実行ロックを、既存APIの`N64_RUNTIME_CLIENT`でまとめて取得します。前回正常に起動した組み合わせも記憶します。
+
+エミュレーションは端末のブラウザーで実行します。Mupen64Plus-Next + GLideN64 + HLE、cached interpreter、WebGL2、640×480、描画バッファ保持あり、CopyColorFromRDRAM=Falseです。ParaLLElは使用しません。WASMはN64を開始したときだけ専用iframeへ読み込み、RESETではSAVを維持して新しいWASMで起動し直し、EXITではiframeと音声を破棄します。音声はSTART/RESUMEのタップで先に有効化します。
+
+タッチでは十字、スティック、A/B、C4方向、L/R/Z、STARTを使えます。キーボードはJ=A、K=B、Enter=START、Space=Z、Q=L、E=R、矢印=十字、WASD=スティック、U/I/O/L=C左/上/右/下です。ゲーム画面内へフォーカスした場合も同じ割り当てで、Escでゲームメニューを開けます。標準Gamepad APIは接続順に1〜4Pへ割り当て、左スティック・十字・A/B・L/R・左トリガー/Z・START・右スティック/Cに対応します。N64タッチ配置は縦横それぞれの固定配置で、GBの配置編集・キー設定は独立しています。
+
+ゲームメニューからSCREENSHOT、RESET、SYNC SAV、EXITを操作します。カートリッジSAVとGB SAVは既存のrevision/hash/fencing検証・復旧ジャーナルを通してサーバーと同期します。libretroの結合`.srm`をそのまま送らず、Desktopと同じカートリッジ`.sav`と個別のGBバッテリーへ戻します。MBC3の48 byte RTC末尾を取り扱い、halt/carryと9 bitの日数を保持します。コントローラーパックはアカウント・N64登録SAVごとに端末へ保存します。別端末とのコントローラーパック共有は行いません。
+
+N64のビルドはGB用SDKと独立しています。既存SDKを切り替えず、固定Emscripten 3.1.74を専用作業領域へ用意します。利用可能な同版SDKがあれば`N64_EMSDK=/absolute/path/to/emsdk`で指定できます。
+
+```sh
+bash PWAClient/tools/build_n64_runtime.sh
+python3 PWAClient/tools/n64/test_rtc.py
+npm --prefix PWAClient test
+PYTHONPATH=src python3 PWAClient/tools/test_n64.py --output dist/n64-acceptance \
+  --browser webkit --playwright /absolute/path/to/playwright/index.mjs \
+  --browsers /absolute/path/to/playwright/browsers
+```
+
+統合試験はINTEGRALのチェックアウト内で実行します。変更していないローカルAPI、新規の一時アカウント、独自のN64/GB合成ROMだけを使用し、ROM登録、実PIF入力・描画、EEPROM/4ポートTransfer Pak/RTC、SAV同期、RESET、EXIT、再読み込み復旧を検証します。既存ROMでの60秒起動試験は`--real-rom /absolute/local/game.z64`を追加します。ROMのダウンロードは行いません。検証結果・ROM/SAVはGit管理対象外の出力先に残します。
+
+iPhone/Safari・ホーム画面PWA、長時間の音声品質、既存のゲームSAVを用いたTransfer Pakの各ゲーム操作は、実機での追加確認が必要です。互換性はMupenのHLE実装に従い、今回N64 ROOMや新たなRSP-LLE方式は追加していません。
+
+
+0.2.2で旧0.1.6のN64機能を復元しました。GB/Mobile/ROOMのRTCとログイン画面の更新ボタンは0.2系の実装を維持します。N64の時刻もServer UTCのClock Providerから供給し、Transfer Pakの不足・不正なRTCを自動初期化しません。
+
+0.2.2のローカル検証では、MacのChrome / WebKitで合成ROMによる起動・描画・全タッチボタン・スティック・キーボード・Gamepad・4ポートTransfer Pak・SAV同期・RESET・EXIT・再読み込み復旧・GBへの切り替えを確認しました。両ブラウザーでログイン画面の更新処理も確認しています。Node 96件、Python 399件（対象外4件）、配布WASMと同じソースのMBC3 HALT・ラッチ・日数桁上がりのC試験も通過しています。iPhone実機や長時間の音声品質は未確認です。

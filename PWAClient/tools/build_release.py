@@ -24,10 +24,17 @@ def build(output,previous=None,origin='https://kanachan.mydns.jp',public_path='/
     output.mkdir(parents=True,exist_ok=False);stamp=datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')
     name=f'INTEGRAL_PWA_{version}_{stamp}_SOURCE.zip';source_url=origin+public_path+'source/'+name
     files={};modes={}
+    # Distribute complete matching native sources with the PWA source ZIP.
+    native=root/'runtime/n64/provenance.json'
+    if native.exists():
+        provenance=json.loads(native.read_text())
+        for native_name,expected in provenance['files'].items():
+            path=root/'runtime/n64'/native_name
+            if not path.is_file() or sha(path.read_bytes())!=expected:raise ValueError('N64 runtime/source mismatch; run tools/build_n64_runtime.sh: '+native_name)
     for p in sorted(root.rglob('*')):
         if p.is_symlink():raise ValueError('PWA source symlink: '+str(p))
         if not p.is_file() or any(n in p.relative_to(root).parts for n in ('__pycache__','node_modules','.venv','dist')) or p.name=='.DS_Store' or p.name.startswith('._'):continue
-        if p.suffix.lower() in ('.gb','.gbc','.sav','.z64','.n64','.v64','.env','.pem','.key','.pyc'):raise ValueError('private/ROM file: '+str(p))
+        if p.suffix.lower() in ('.gb','.gbc','.sav','.srm','.state','.z64','.n64','.v64','.env','.pem','.key','.pyc'):raise ValueError('private/ROM file: '+str(p))
         n='PWAClient/'+p.relative_to(root).as_posix();files[n]=p.read_bytes();modes[n]=0o755 if os.access(p,os.X_OK) else 0o644
     # Shared client/runtime C code is explicit. Python Server, config, installer,
     # Server release metadata and Server deployment scripts never enter this ZIP.

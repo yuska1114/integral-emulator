@@ -36,5 +36,14 @@
   "runtime/mobile.js": "text/javascript; charset=utf-8",
   "runtime/mobile.wasm": "application/wasm",
   "libmobile-LICENSE.txt": "text/plain; charset=utf-8",
-  "clock.js": "text/javascript; charset=utf-8"
+  "clock.js": "text/javascript; charset=utf-8",
+  "n64-emulator.js": "text/javascript; charset=utf-8",
+  "n64-controller.js": "text/javascript; charset=utf-8",
+  "n64-runtime.js": "text/javascript; charset=utf-8",
+  "n64-save.js": "text/javascript; charset=utf-8",
+  "n64-frame.html": "text/html; charset=utf-8",
+  "runtime/n64/mupen64plus_next_libretro.js": "text/javascript; charset=utf-8",
+  "runtime/n64/mupen64plus_next_libretro.wasm": "application/wasm",
+  "runtime/n64/provenance.json": "application/json; charset=utf-8",
+  "N64-LICENSE.txt": "text/plain; charset=utf-8"
 }

@@ -1,0 +1,22 @@
+{
+  "commits": {
+    "mupen64plus-next": "8623e490a8773fcb6c10f424cebbdb0ac44e88ea",
+    "retroarch": "693e7375feb175b0b8dbf891a01b12c5a14f2c58",
+    "emulatorjs-build": "677b1334ab1721a1e31b918f211b68f4e54f67a8",
+    "emulatorjs": "2f5a156222ea6d2bbd4b49f4305ee8396a28d65e",
+    "ejs-mupen64plus-next": "4a3925d2861f17719586dffb178c1dd5339d3a68",
+    "ejs-retroarch": "97f2cfa65d01d57406e4ce9459242c8ada7c7e3b",
+    "emsdk": "bb61a8b851c4e40563cf61b9e06be0b85d3a2238"
+  },
+  "emscripten": "3.1.74",
+  "playwright": "1.65.1",
+  "urls": {
+    "mupen64plus-next": "https://github.com/libretro/mupen64plus-libretro-nx.git",
+    "retroarch": "https://github.com/libretro/RetroArch.git",
+    "emulatorjs-build": "https://github.com/EmulatorJS/build.git",
+    "emulatorjs": "https://github.com/EmulatorJS/EmulatorJS.git",
+    "ejs-mupen64plus-next": "https://github.com/EmulatorJS/mupen64plus-libretro-nx.git",
+    "ejs-retroarch": "https://github.com/EmulatorJS/RetroArch.git",
+    "emsdk": "https://github.com/emscripten-core/emsdk.git"
+  }
+}

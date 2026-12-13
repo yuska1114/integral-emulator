@@ -7,7 +7,7 @@
   <meta name="theme-color" content="#14181c">
   <meta name="integral-api-base" content="../">
   <meta name="integral-room-gateway" content="/gb-room-relay">
-  <meta name="integral-pwa-version" content="0.2.1">
+  <meta name="integral-pwa-version" content="0.2.2">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <title>INTEGRAL EMULATOR</title>
   <link rel="manifest" href="./manifest.json">
@@ -51,7 +51,7 @@
     <section id="play-screen" class="screen menu" hidden>
       <button data-screen="gb">GB MODE<small>GB / GBC · 1 / 2 SLOT</small></button>
       <button data-screen="mobile">MOBILE MODE<small>GB MOBILE ADAPTER · 1 SLOT</small></button>
-      <button disabled>N64 MODE<small>PWAでは非対応</small></button>
+      <button data-screen="n64">N64 MODE<small>N64 · TRANSFER PAK</small></button>
       <p class="help">SELECT PLAY GAME MODE</p>
       <button data-screen="main" class="quiet">BACK</button>
     </section>
@@ -66,6 +66,22 @@
         <button id="attach-rom2">SLOT2のROMファイルを選択</button>
       </div>
       <button id="start-game" class="primary">START</button>
+      <button data-screen="play" class="quiet">BACK</button>
+    </section>
+    <section id="n64-screen" class="screen" hidden>
+      <label>N64 ROM<select id="n64-slot"></select></label>
+      <p id="n64-presence" class="help"></p>
+      <button id="attach-n64-rom">ROMファイルを選択</button>
+      <details><summary>TRANSFER PAK</summary>
+        <p class="help">接続するGB / GBCの登録枠を選択します。SAVはN64と一緒にサーバーから取得・同期します。</p>
+        <label>1P TRANSFER PAK<select id="n64-tp1"></select></label><p id="n64-tp-presence1" class="help"></p><button id="attach-n64-tp1">1PのGB ROMファイルを選択</button>
+        <label>2P TRANSFER PAK<select id="n64-tp2"></select></label><p id="n64-tp-presence2" class="help"></p><button id="attach-n64-tp2">2PのGB ROMファイルを選択</button>
+        <label>3P TRANSFER PAK<select id="n64-tp3"></select></label><p id="n64-tp-presence3" class="help"></p><button id="attach-n64-tp3">3PのGB ROMファイルを選択</button>
+        <label>4P TRANSFER PAK<select id="n64-tp4"></select></label><p id="n64-tp-presence4" class="help"></p><button id="attach-n64-tp4">4PのGB ROMファイルを選択</button>
+      </details>
+      <p class="help">タッチ・キーボードは1P、標準ゲームパッドは接続順に1〜4Pを操作します。</p>
+      <p class="help">カートリッジとGBのSAVはサーバー管理です。コントローラーパックは端末内に保存します。</p>
+      <button id="start-n64" class="primary" disabled>START</button>
       <button data-screen="play" class="quiet">BACK</button>
     </section>
     <section id="mobile-screen" class="screen" hidden>
@@ -85,14 +101,14 @@
     <section id="settings-screen" class="screen" hidden>
       <label>VOLUME<input id="volume" type="range" min="0" max="1" step="0.05" value="0.7"></label>
       <label>DISPLAY<select id="display-mode"><option value="pixelated">PIXEL</option><option value="auto">SMOOTH</option></select></label>
-      <button id="edit-layout">BUTTON LAYOUT</button>
+      <button id="edit-layout">GB BUTTON LAYOUT</button>
       <p class="help">ドラッグで位置、スライダーで大きさを編集できます。縦画面と横画面は別々に記憶します。</p>
       <button id="gb-key-config" data-screen="keys">GB KEY CONFIG</button>
       <label>SGB MODE<select id="sgb-mode"><option value="enable">ON</option><option value="disable">OFF</option></select></label>
       <label>IR RELEASE DELAY<input id="ir-release-delay" type="number" inputmode="numeric" min="0" max="256" step="1" value="32"></label>
       <p class="help">0〜256 tick（8 MHz）、初期値32。SGB／IR設定は次回起動時に反映します。ROOMではHost側の設定を使用します。</p>
       <p class="help">標準マッピングの外部ゲームパッドに対応します。ゲーム画面でボタンを押して接続してください。</p>
-      <div class="settings-update-row"><button id="update-app">アプリを最新版に更新</button><span id="pwa-version" aria-label="PWAバージョン">0.2.1</span></div>
+      <div class="settings-update-row"><button id="update-app">アプリを最新版に更新</button><span id="pwa-version" aria-label="PWAバージョン">0.2.2</span></div>
       <button data-screen="main" class="quiet">BACK</button>
     </section>
     <section id="keys-screen" class="screen" hidden>
@@ -115,6 +131,13 @@
           <div class="action-buttons"><button data-key="5">B</button><button data-key="4">A</button></div>
         </div>
         <div class="system-buttons"><button data-key="6">SELECT</button><button data-key="7">START</button></div>
+      </div>
+      <div id="n64-controls" class="n64-controls" aria-label="N64タッチコントローラー" hidden>
+        <div class="n64-shoulders"><button data-n64-button="L" aria-label="L">L</button><button data-n64-button="Z" aria-label="Z">Z</button><button data-n64-button="START" aria-label="START">START</button><button data-n64-button="R" aria-label="R">R</button></div>
+        <div class="n64-dpad"><button data-n64-button="UP" aria-label="十字上">UP</button><button data-n64-button="LEFT" aria-label="十字左">LEFT</button><button data-n64-button="RIGHT" aria-label="十字右">RIGHT</button><button data-n64-button="DOWN" aria-label="十字下">DOWN</button></div>
+        <div class="n64-stick" data-n64-stick role="group" aria-label="アナログスティック"><span></span></div>
+        <div class="n64-cbuttons"><button data-n64-button="CUP" aria-label="C上">CUP</button><button data-n64-button="CLEFT" aria-label="C左">CLEFT</button><button data-n64-button="CRIGHT" aria-label="C右">CRIGHT</button><button data-n64-button="CDOWN" aria-label="C下">CDOWN</button></div>
+        <div class="n64-ab"><button data-n64-button="B" aria-label="B">B</button><button data-n64-button="A" aria-label="A">A</button></div>
       </div>
     </section>
     <div id="recovery-home"><aside id="recovery" hidden><strong>端末内に未完了のSAVがあります</strong><p id="recovery-message"></p><div id="recovery-list"></div></aside></div>
@@ -150,7 +173,7 @@
         <p id="layout-message" role="status"></p>
       </div>
     </dialog>
-    <input id="rom-file" type="file" accept=".gb,.gbc" hidden>
+  <input id="rom-file" type="file" accept=".gb,.gbc,.z64,.n64,.v64" hidden>
   </main>
   <noscript>JavaScriptを有効にしてください。</noscript>
 </body>
