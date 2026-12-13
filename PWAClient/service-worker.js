@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-const CACHE = "integral-pwa-shell-7da5dec77b6ca547";
+const CACHE = "integral-pwa-shell-e6034b7470281195";
 const ASSETS = ["clock.js", "mobile-session.js", "mobile-emulator.js", "runtime/mobile.js", "runtime/mobile.wasm", "libmobile-LICENSE.txt", "./", "index.html", "style.css", "app.js", "emulator.js", "room-ui.js", "room-remote.js", "room-media.js", "room-protocol.js", "storage.js", "server.js", "controller.js", "layout.js", "screen.js", "manifest.json", "icon.svg", "icon-192.png", "icon-512.png", "runtime/gb.js", "runtime/gb.wasm", "runtime/audio-worklet.js", "LICENSE.txt", "SameBoy-LICENSE.txt", "room-host.js", "room-host-media.js", "host-runtime.js", "host-worker.js", "host-core.js", "host-core-input.js", "runtime/room-host.js", "runtime/room-host.wasm", "room-finalize.js"];
 self.addEventListener("install", event => {
   // Atomic shell installation. API responses, ROM and SAV never enter this cache.
