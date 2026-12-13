@@ -29,7 +29,7 @@ def main(a):
     with socket.socket() as sock:sock.bind(('127.0.0.1',0));front=sock.getsockname()[1]
     log=(out/'proxy.log').open('w');proxy=subprocess.Popen(['node',str(ROOT/'PWAClient/tools/dev_server.mjs'),'--port',str(front),'--api',f'http://127.0.0.1:{port}'],stdout=log,stderr=log)
     try:
-        password=secrets.token_urlsafe(24);request(port,'POST','/auth/register',{'username':'mobile_pwa','password':password});token=request(port,'POST','/auth/login',{'username':'mobile_pwa','password':password})['token']['token'];rom=(out/'probe.gbc').read_bytes()
+        password=secrets.token_urlsafe(24);request(port,'POST','/auth/register',{'username':'mobile_pwa','password':password});token=request(port,'POST','/auth/login',{'username':'mobile_pwa','password':password,'client_version':'0.5.0-beta'})['token']['token'];rom=(out/'probe.gbc').read_bytes()
         entries=[]
         for slot,filename in [(1,'probe.gbc'),(6,'probe-copy.gbc')]:
             data=(out/filename).read_bytes();entries.append({'slot':slot,'filename':filename,'sha256':hashlib.sha256(data).hexdigest(),'sha1':hashlib.sha1(data).hexdigest(),'platform':'gb','region':'JP','rom_header_title':'INTEGRAL DEMO A','generated_initial_save_data':base64.b64encode(b'\xff'*8192).decode()})
@@ -39,7 +39,7 @@ def main(a):
                 with socket.create_connection(('127.0.0.1',front),timeout=.1):break
             except OSError:time.sleep(.05)
         cfg={'url':f'http://127.0.0.1:{front}/integral_emulator_pwa/','password':password,'output':str(out),'browser':a.browser};path=out/'config.json';path.write_text(json.dumps(cfg));path.chmod(0o600)
-        env={**os.environ,'PLAYWRIGHT_BROWSERS_PATH':str(ROOT/'dist/test-tools/browsers')}
+        env={**os.environ,'PLAYWRIGHT_BROWSERS_PATH':os.environ.get('PLAYWRIGHT_BROWSERS_PATH',str(ROOT/'dist/test-tools/browsers'))}
         result=subprocess.run(['node',str(ROOT/'PWAClient/tests/mobile-browser.mjs'),str(path),a.playwright],capture_output=True,text=True,timeout=130,env=env);(out/'browser.log').write_text(result.stdout+result.stderr);print(result.stdout+result.stderr,flush=True);(out/'api-put-count.json').write_text(json.dumps({'puts':len(calls)}))
         if result.returncode:raise RuntimeError('Mobile browser acceptance failed')
     finally:proxy.terminate();proxy.wait();log.close();api.shutdown();api.server_close();thread.join()

@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 yuska (GitHub: @yuska1114)
 // SPDX-License-Identifier: GPL-3.0-or-later
-import {ClockProvider} from "./clock.js";
+import {ClockProvider,ClockSyncError} from "./clock.js";
 import {decode, digest} from "./storage.js";
 
 export class APIError extends Error {
@@ -29,7 +29,7 @@ export class Server {
       method, headers, body: body === undefined ? undefined : JSON.stringify(body),
       cache: "no-store", credentials: "omit", redirect: "error", signal: AbortSignal.timeout(timeoutMS),
     });
-    const payload = await response.json();
+    const payload = await response.json().catch(error=>{if(!response.ok)throw new APIError(response.status);throw error;});
     if (!response.ok) throw new APIError(response.status, payload.error);
     return payload;
   }
@@ -42,13 +42,23 @@ export class Server {
     return result;
   }
   async synchronizeClock({force=true}={}) {
-    if(!force&&this.clock.ready&&this.clock.healthy&&performance.now()-this.clockSyncedAt<60000)return this.clock;
+    if(!force&&this.clock.ready&&this.clock.healthy){
+      this.clock.nowUS();
+      if(this.clock.monotonic()/1000<(this.clockSyncDueAt||0))return this.clock;
+    }
     try {
-      await this.clock.synchronize(() => this.request("GET", "/time", undefined, {timeoutMS:2000}));
-      this.clockSyncedAt=performance.now();return this.clock;
+      if(!this.clockSyncPromise){
+        this.clockSyncPromise=this.clock.synchronize(() => this.request("GET", "/time", undefined, {timeoutMS:2000})).then(clock=>{
+          this.clockSyncedAt=this.clock.monotonic()/1000;this.clockSyncDueAt=this.clockSyncedAt+60000;this.clockSyncError=null;return clock;
+        }).finally(()=>{this.clockSyncPromise=null;});
+      }
+      return await this.clockSyncPromise;
     } catch(error) {
       const transportFailure=error instanceof TypeError||['AbortError','TimeoutError'].includes(error.name)||error.status>=500;
-      if(!force&&transportFailure&&this.clock.ready&&this.clock.healthy){this.clock.nowUS();return this.clock;}
+      const retryable=transportFailure||(error instanceof ClockSyncError&&error.retryable);
+      if(!force&&retryable&&this.clock.ready&&this.clock.healthy){
+        this.clock.nowUS();this.clockSyncError=error;this.clockSyncDueAt=this.clock.monotonic()/1000+5000;return this.clock;
+      }
       throw error;
     }
   }

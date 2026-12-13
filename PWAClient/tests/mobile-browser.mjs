@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import {verifyClockRecovery} from './clock-browser.mjs';
 import fs from 'node:fs';import assert from 'node:assert/strict';import {pathToFileURL} from 'node:url';
 const [configPath,pwPath]=process.argv.slice(2),c=JSON.parse(fs.readFileSync(configPath)),pw=await import(pathToFileURL(pwPath));
 const browser=await pw[c.browser].launch({headless:true,...(c.browser==='chromium'?{channel:'chrome',args:['--autoplay-policy=no-user-gesture-required']}:{})});
 const context=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true,serviceWorkers:'block'}),page=await context.newPage(),errors=[],requests=[],dialogs=[];let acceptDialog=true;page.on('pageerror',e=>errors.push(e.message));page.on('dialog',async d=>{dialogs.push({type:d.type(),message:d.message()});await(acceptDialog?d.accept():d.dismiss());});page.on('request',r=>{if(r.method()==='PUT')requests.push(r.url());});
-await context.route('**/app.js',async route=>{const response=await route.fetch();await route.fulfill({response,body:await response.text()+'\nglobalThis.__mobileDebug=()=>({run,emulator,controller,screen,journal,server,settings,operations});\n'});});
+await context.route('**/app.js',async route=>{const response=await route.fetch();await route.fulfill({response,body:await response.text()+'\nglobalThis.__mobileDebug=()=>({run,emulator,controller,screen,journal,server,settings,operations,maintain,perform});\n'});});
 const result={browser:c.browser,success:false};
 try{
  await page.goto(c.url);await page.locator('#username').fill('mobile_pwa');await page.locator('#password').fill(c.password);await page.locator('#login-form button').click();await page.locator('#main-screen').waitFor({state:'visible'});
@@ -12,6 +13,7 @@ try{
  await page.locator('#mobile-slot').selectOption('1');await page.locator('#mobile-screen [data-screen=play]').click();await page.locator('[data-screen=mobile]').click();await page.locator('#mobile-screen').waitFor({state:'visible'});await page.evaluate(()=>__mobileDebug().operations);assert.equal(await page.locator('#mobile-slot').inputValue(),'1','unlaunched selection is not a preset');await page.locator('#mobile-slot').selectOption('6');await page.waitForFunction(()=>!document.querySelector('#start-mobile').disabled);
  await page.locator('#start-mobile').click();await page.locator('#game-screen').waitFor({state:'visible'});await page.waitForFunction(()=>__mobileDebug().emulator.stats().matchedResponses===2,{},{timeout:55000});
  await page.waitForFunction(()=>__mobileDebug().emulator.save()[0x10]===0x6d,{},{timeout:20000});
+ result.clockSync=await verifyClockRecovery(page,context,'__mobileDebug');
  result.adapter=await page.evaluate(()=>__mobileDebug().emulator.stats());assert.equal(result.adapter.dnsRequests,1);assert.equal(result.adapter.errors,0);
  assert.equal(await page.evaluate(()=>__mobileDebug().controller.roomMode),true);await page.keyboard.down('KeyF');assert.equal(await page.evaluate(()=>__mobileDebug().controller.speed),1);await page.keyboard.up('KeyF');
  await page.keyboard.down('KeyZ');await page.waitForTimeout(100);await page.keyboard.up('KeyZ');
