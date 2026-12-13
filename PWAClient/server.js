@@ -63,7 +63,7 @@ export class Server {
   }
   uploadSave(saveID, body) { return this.request("PUT", `/saves/${encodeURIComponent(saveID)}`, body); }
   status() { return this.request("GET", "/game/status"); }
-  start(saveIDs) { return this.request("POST", "/game/start", {execution_mode: "LOCAL_CLIENT", save_ids: Array.isArray(saveIDs)?saveIDs:[saveIDs]}); }
+  start(saveIDs,executionMode="LOCAL_CLIENT") { return this.request("POST", "/game/start", {execution_mode: executionMode, save_ids: Array.isArray(saveIDs)?saveIDs:[saveIDs]}); }
   heartbeat(lock) { return this.request("POST", "/game/heartbeat", this.fence(lock)); }
   stop(lock) { return this.request("POST", "/game/stop", this.fence(lock)); }
   fence(lock) { return {game_session_id: lock.game_session_id, fencing_token: lock.fencing_token}; }

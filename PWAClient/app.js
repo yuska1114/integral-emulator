@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 yuska (GitHub: @yuska1114)
 // SPDX-License-Identifier: GPL-3.0-or-later
-import {Storage, SaveJournal, accountScope, inspectROM, digest, encode, gbLaunchPreference, gbLaunchPreset, gbRuntimeOptions, saveRecoveryRecords} from "./storage.js";
+import {Storage, SaveJournal, accountScope, inspectROM, digest, encode, gbLaunchPreference, gbLaunchPreset, gbRuntimeOptions, saveRecoveryRecords, orderSaveRecoveryRecords} from "./storage.js";
 import {positionCanvasOverlay} from "./screen.js";
 import {Server} from "./server.js";
 import {MobileEmulator} from "./mobile-emulator.js";
@@ -9,6 +9,8 @@ import {Emulator} from "./emulator.js";
 import {Controller, DEFAULT_KEYS, KEY_NAMES} from "./controller.js";
 import {ButtonLayout, normalizeLayout} from "./layout.js";
 import {mountRoomUI} from "./room-ui.js";
+import {N64Emulator} from "./n64-emulator.js";
+import {N64Controller} from "./n64-controller.js";
 
 const $ = selector => document.querySelector(selector);
 const pwaVersion = document.querySelector('meta[name="integral-pwa-version"]').content;
@@ -27,12 +29,16 @@ let resumePending = false;
 const DEFAULT_SETTINGS = {volume: 0.7, display: "pixelated", keys: DEFAULT_KEYS, ...gbRuntimeOptions()};
 let settings = structuredClone(DEFAULT_SETTINGS);
 let operations = Promise.resolve();
-const controller = new Controller($("#touch-controls"), () => Boolean(run && emulator.running && !$("#game-menu").open));
+const controller = new Controller($("#touch-controls"), () => Boolean(run && run.kind!=="n64" && emulator.running && !$("#game-menu").open));
 const layout = new ButtonLayout($("#touch-controls"), () => settings.layouts, async layouts => { settings.layouts = layouts; await saveSettings(); });
 const gbEmulator = new Emulator($("#display"), () => controller.mask(), error => {
   perform(() => { throw error; });
 });
 let emulator = gbEmulator;
+const n64Emulator = new N64Emulator($("#game-screen .game-display"), error=>perform(()=>{throw error;}));
+const n64Controller = new N64Controller($("#n64-controls"),(player,id,value)=>n64Emulator.input(player,id,value));
+n64Emulator.clock = () => server.clock.nowUS();
+function clearControls(){controller.clear();n64Controller.clear();}
 const mobileEmulator = new MobileEmulator($("#display"), () => controller.mask(), error => perform(() => {throw error;}));
 for (const core of [gbEmulator,mobileEmulator]) {
   core.clock = () => server.clock.nowUS();
@@ -40,6 +46,8 @@ for (const core of [gbEmulator,mobileEmulator]) {
   core.onGeometry = () => {layout.apply();updateResumeOverlay();};
   core.onStateChange = updateResumeOverlay;
 }
+n64Emulator.onGeometry=updateResumeOverlay;
+n64Emulator.onStateChange=updateResumeOverlay;
 const mobileSessions = () => new MobileSessions(server,storage,scope);
 let mobileScenarios = [];
 const roomUI = mountRoomUI({server:()=>server,user:()=>user,settings:()=>settings,show,onAuthError:error=>perform(()=>{throw error;}),
@@ -62,7 +70,7 @@ $("#login-progress").addEventListener("cancel", event => event.preventDefault())
 async function report(error) {
   emulator.pause();
   if(run?.record.mobile && error.mobileRuntimeError) run.record.mobile.runtimeFailed=true;
-  controller.clear();
+  clearControls();
   $("#pause").textContent = "RESUME";
   message(error.message || String(error), true);
   if (run && emulator.ready) {
@@ -109,10 +117,13 @@ function show(name) {
   if (name !== "login" && !user) return;
   if (user?.must_change_password && name !== "password") name = "password";
   for (const element of document.querySelectorAll(".screen")) element.hidden = element.id !== `${name}-screen`;
-  const titles = {login: "LOGIN", password: "CHANGE PASSWORD", main: "MAIN MENU", play: "PLAY GAME", gb: "GB MODE", mobile: "MOBILE MODE", rom: "ROM REGISTER", settings: "SETTINGS", keys: "GB KEY CONFIG", screenshots: "SCREENSHOTS", "room-create":"CREATE ROOM", "room-join":"JOIN ROOM", room:"LINK CABLE ROOM", "room-game":"GB ROOM", game: run?.record.mobile ? "MOBILE MODE" : `GB MODE · ${run?.slots.length || 1} SLOT`};
+  const titles = {login: "LOGIN", password: "CHANGE PASSWORD", main: "MAIN MENU", play: "PLAY GAME", gb: "GB MODE", n64:"N64 MODE", mobile: "MOBILE MODE", rom: "ROM REGISTER", settings: "SETTINGS", keys: "GB KEY CONFIG", screenshots: "SCREENSHOTS", "room-create":"CREATE ROOM", "room-join":"JOIN ROOM", room:"LINK CABLE ROOM", "room-game":"GB ROOM", game:run?.kind==="n64"?"N64 MODE": run?.record.mobile ? "MOBILE MODE" : `GB MODE · ${run?.slots.length || 1} SLOT`};
   $("#screen-title").textContent = titles[name];
   if (["room-create", "room-join", "room"].includes(name)) message("");
   screen = name;
+  const n64=name==="game"&&run?.kind==="n64";
+  $("#game-screen").classList.toggle("n64-game",n64);
+  $("#display").hidden=n64;$("#touch-controls").hidden=n64;$("#n64-controls").hidden=!n64;
   const playing=["game","room-game"].includes(name);
   document.documentElement.classList.toggle("playing", playing);
   document.querySelector('meta[name="viewport"]').content = `width=device-width,initial-scale=1,viewport-fit=cover${playing ? ",maximum-scale=1,user-scalable=no" : ""}`;
@@ -138,20 +149,21 @@ function openGameMenu(resumeOnClose = emulator.running) {
   if (!$("#game-menu").open) resumeAfterMenu = resumeOnClose;
   if (!resumeOnClose) resumeAfterMenu = false;
   emulator.pause();
-  controller.clear();
+  clearControls();
   $("#pause").textContent = "RESUME";
   $("#open-game-menu").setAttribute("aria-expanded", "true");
   if (!$("#game-menu").open) $("#game-menu").showModal();
   updateResumeOverlay();
 }
 function updateResumeOverlay() {
+  n64Controller.setEnabled(Boolean(screen==="game"&&run?.kind==="n64"&&emulator.running&&!$("#game-menu").open));
   const overlay=$("#resume-display");
   overlay.hidden=!(screen==="game" && run && emulator.ready && !emulator.running && !$("#game-menu").open);
   if(overlay.hidden)return;
   const finalizing=run.record.mobile?.cleanExit || run.record.mobile?.runtimeFailed;
   overlay.disabled=resumePending || Boolean(finalizing);
   overlay.querySelector("small").textContent=finalizing ? "メニューからEXITで終了してください" : resumePending ? "再開しています…" : gameHasError ? ($("#status").textContent || "再開できませんでした。タップして再試行") : "タップして再開";
-  positionCanvasOverlay(overlay,$("#display"));
+  positionCanvasOverlay(overlay,emulator.canvas||$("#display"));
 }
 function requestResume() {
   if(!run || resumePending)return;
@@ -220,7 +232,7 @@ async function renderSlots() {
     const title = document.createElement("p");
     title.textContent = `ROM${slot.slot} · ${slot.filename || "EMPTY"}`;
     row.append(title);
-    const canEdit = !slot.rom_id || slot.platform === "gb";
+    const canEdit = !slot.rom_id || ["gb","n64"].includes(slot.platform);
     if (canEdit) {
       row.append(button(slot.rom_id ? "REPLACE" : "REGISTER", () => selectFile({kind: "register", slot})));
       if (slot.rom_id) row.append(button("DELETE", () => deleteROM(slot)));
@@ -235,6 +247,7 @@ async function renderSlots() {
 function selectFile(action) {
   if (run) throw new Error("EXITでゲームを終了してください。");
   fileAction = action;
+  $("#rom-file").accept=action.kind==="attach"?(action.slot.platform==="n64"?".z64,.n64,.v64":".gb,.gbc"):".gb,.gbc,.z64,.n64,.v64";
   $("#rom-file").value = "";
   $("#rom-file").click();
 }
@@ -245,26 +258,30 @@ async function requireNoJournal() {
 async function addROM(file, action) {
   const rom = await inspectROM(file);
   if (action.kind === "attach") {
-    if (rom.sha256 !== action.slot.sha256) throw new Error("登録済みROMのSHA-256と一致しません。");
+    if (rom.sha256 !== action.slot.sha256 || rom.platform!==action.slot.platform) throw new Error("登録済みROMのSHA-256と一致しません。");
     await storage.put("roms", {key: romKey(action.slot), scope, data: rom.data});
   } else {
     await requireNoJournal();
     if (action.slot.rom_id && !confirm(`ROM${action.slot.slot}の置換で、共有している旧SAVが削除されます。続けますか？`)) return;
-    await server.synchronizeClock();
-    gbEmulator.options=gbRuntimeOptions(settings);
-    const initialSave = gbEmulator.load(rom.data);
-    gbEmulator.close();
+    let initialSave;
+    if(rom.platform==="gb"){
+      await server.synchronizeClock();
+      gbEmulator.options=gbRuntimeOptions(settings);
+      initialSave=gbEmulator.load(rom.data);gbEmulator.close();
+    }
     // Persist ROM first so a failed server response never leaves an unusable registration.
     await storage.put("roms", {key: JSON.stringify([scope, rom.sha256]), scope, data: rom.data});
     const {data, ...metadata} = rom;
-    const result = await server.applySlot({...metadata, slot: action.slot.slot, generated_initial_save_data: encode(initialSave)});
+    const result = await server.applySlot({...metadata, slot: action.slot.slot,...(initialSave?{generated_initial_save_data:encode(initialSave)}:{})});
     if (!result.slots) throw new Error("ROM登録の応答を確認できません。再読み込みしてください。");
   }
   await refreshSlots();
   if (action.kind === "register" && action.slot.sha256 && !slots.some(slot => slot.sha256 === action.slot.sha256)) {
     await storage.remove("roms", romKey(action.slot));
   }
+  if(action.kind==="register"&&action.slot.platform==="n64"&&!slots.some(slot=>slot.save_id===action.slot.save_id))await storage.remove("settings",n64MempakKey(action.slot));
   if(screen==="mobile") await refreshMobile();
+  if(screen==="n64") await refreshN64();
   message("ROMを端末に保存しました。");
 }
 async function deleteROM(slot) {
@@ -273,6 +290,7 @@ async function deleteROM(slot) {
   await server.applySlot({slot: slot.slot, filename: "", sha256: ""});
   await refreshSlots();
   if (!slots.some(item => item.sha256 === slot.sha256)) await storage.remove("roms", romKey(slot));
+  if(slot.platform==="n64")await storage.remove("settings",n64MempakKey(slot));
   message("ROM登録とSAVを削除しました。");
 }
 async function claimTab() {
@@ -314,10 +332,10 @@ async function enterSession(identity) {
   message("ログインしました。");
   if (!user.must_change_password) await recoverPending();
 }
-async function acquireLock(saveIDs, record = null) {
+async function acquireLock(saveIDs, record = null, executionMode = record?.executionMode||"LOCAL_CLIENT") {
   const ids=Array.isArray(saveIDs)?saveIDs:[saveIDs];
   const status=await server.status();
-  if (!status.active) return (await server.start(ids)).game_session;
+  if (!status.active) return (await server.start(ids,executionMode)).game_session;
   const lock=status.game_session;
   if (record && lock.is_owner_auth_session && lock.game_session_id===record.lock.game_session_id &&
       lock.save_bindings.length===ids.length && lock.save_bindings.every(binding=>ids.includes(binding.save_id))) {
@@ -335,6 +353,7 @@ async function stopLock(lock) {
 }
 function updatePlayerPresentation(index = controller.player) {
   if (!run) return;
+  if(run.kind==="n64"){$("#game-screen .game-header span").textContent="INTEGRAL EMULATOR · N64";return;}
   $("#game-screen .game-header span").textContent=run.slots.length===2 ? `INTEGRAL EMULATOR · ${index+1}P` : "INTEGRAL EMULATOR";
   $("#display").setAttribute("aria-label",run.slots.length===2 ? `${index+1}P Game Boy画面` : "Game Boy画面");
 }
@@ -366,6 +385,63 @@ async function startGame() {
   } catch(error) { emulator.close();await stopLock(lock);throw error; }
   settings.lastGBLaunch=gbLaunchPreference(selected);
   await saveSettings();
+}
+function n64MempakKey(slot){return JSON.stringify([scope,"n64-mempak",slot.save_id]);}
+function selectedN64Slot(index=0){
+  const value=$(index?"#n64-tp"+index:"#n64-slot").value,platform=index?"gb":"n64";
+  if(index&&!value)return null;
+  const slot=slots.find(slot=>String(slot.slot)===value&&slot.platform===platform&&slot.rom_id);
+  if(!slot)throw new Error(index?`${index}PのGB ROMを確認してください。`:"登録済みのN64 ROMを選択してください。");return slot;
+}
+function n64Slots(){
+  const cart=selectedN64Slot(),transfer=Array.from({length:4},(_,index)=>selectedN64Slot(index+1));
+  const selected=[cart,...transfer.filter(Boolean)];
+  if(new Set(selected.map(slot=>slot.save_id)).size!==selected.length)throw new Error("Transfer Pakにはそれぞれ別の登録枠を選択してください。");
+  return {cart,transfer,selected};
+}
+async function refreshN64({restoreLaunch=false}={}){
+  const remember=settings.lastN64Launch;
+  for(let index=0;index<5;index++){
+    const select=$(index?"#n64-tp"+index:"#n64-slot"),previous=select.value,platform=index?"gb":"n64",available=slots.filter(slot=>slot.rom_id&&slot.platform===platform);
+    select.replaceChildren(...(index?[new Option("NONE","")]:[]),...available.map(slot=>new Option(`ROM${slot.slot} · ${slot.filename}`,String(slot.slot))));
+    if([...select.options].some(option=>option.value===previous))select.value=previous;
+    if(restoreLaunch){
+      const wanted=index?remember?.transfer?.[index-1]:remember?.cart;
+      const candidates=available.filter(slot=>slot.sha256===wanted?.sha256),matching=candidates.find(slot=>Number(slot.slot)===wanted?.slot)||candidates[0];
+      select.value=matching?String(matching.slot):index?"":available[0]?String(available[0].slot):"";
+    }
+  }
+  await renderN64Presence();
+}
+async function renderN64Presence(){
+  let missing=false;
+  for(let index=0;index<5;index++){
+    const value=$(index?"#n64-tp"+index:"#n64-slot").value,slot=slots.find(slot=>String(slot.slot)===value),local=slot?.rom_id?await storage.get("roms",romKey(slot)):null;
+    $(index?"#attach-n64-tp"+index:"#attach-n64-rom").disabled=!slot?.rom_id;
+    $(index?"#n64-tp-presence"+index:"#n64-presence").textContent=slot?.rom_id?(local?"ROM保存済み · サーバーのSAVを使用します。":"ROMファイルを選択してください。"):index?"接続なし":"ROM REGISTERでN64 ROMを登録してください。";
+    if((!index||value)&&!local)missing=true;
+  }
+  try{n64Slots();}catch(error){missing=true;$("#n64-presence").textContent=error.message;}
+  $("#start-n64").disabled=missing;
+}
+async function startN64(){
+  if(run)return;await requireNoJournal();
+  await server.synchronizeClock();
+  const {cart,transfer,selected}=n64Slots(),roms=await Promise.all(selected.map(slot=>storage.get("roms",romKey(slot))));
+  for(let index=0;index<selected.length;index++)if(!roms[index]||await digest(roms[index].data)!==selected[index].sha256)throw new Error(`ROM${selected[index].slot}のファイルをもう一度選択してください。`);
+  message("N64とTransfer PakのSAVを取得しています…");
+  const lock=await acquireLock(selected.map(slot=>slot.save_id),null,"N64_RUNTIME_CLIENT");let records;
+  try{
+    const saves=await Promise.all(selected.map(slot=>server.downloadSave(slot.save_id))),mempak=await storage.get("settings",n64MempakKey(cart));let index=1;
+    const attachments=transfer.map(slot=>{if(!slot)return null;const current=index++;return {rom:roms[current].data,save:saves[current].data};});
+    emulator=n64Emulator;emulator.setDisplay(settings.display);await emulator.load(roms[0].data,saves[0].data,attachments,mempak?.data);
+    records=await journal.beginMany(selected.map((slot,index)=>({slot,...saves[index]})),lock,{executionMode:"N64_RUNTIME_CLIENT"});
+    run={kind:"n64",slot:cart,slots:selected,record:records[0],records,lastUpload:performance.now()};
+    clearControls();controller.setTwoSlot(false);gameHasError=false;message("");show("game");updatePlayerPresentation();
+    if(!document.hidden)emulator.resume();$("#pause").textContent=emulator.running?"PAUSE":"RESUME";
+  }catch(error){n64Emulator.close();emulator=gbEmulator;run=null;if(records)await journal.removeMany(records);await stopLock(lock);throw error;}
+  const identity=slot=>slot?{slot:Number(slot.slot),sha256:slot.sha256}:null;
+  settings.lastN64Launch={cart:identity(cart),transfer:transfer.map(identity)};await saveSettings();
 }
 function mobileSlot(){
   const slot=slots.find(s=>String(s.slot)===$("#mobile-slot").value);
@@ -435,6 +511,7 @@ async function checkpoint(upload = true) {
   // Capture both batteries synchronously, then commit their local journal together.
   const data=run.records.map((_,index)=>emulator.save(index));
   await journal.checkpointMany(run.records,data);
+  if(run.kind==="n64")await storage.put("settings",{key:n64MempakKey(run.slot),scope,data:n64Emulator.mempak()});
   if (upload && !run.record.mobile) { await flushRecords(run.records);run.lastUpload=performance.now();run.syncFailed=false;await renderRecovery(); }
 }
 async function maintain() {
@@ -464,12 +541,12 @@ async function resetGame() {
   if (!run) return;
   assertMobilePlayable();
   emulator.pause();
-  controller.clear();
+  clearControls();
   await checkpoint(false);
   await refreshAuthority(run.records);
   await checkpoint(true);
   controller.turboButtons = 0;
-  emulator.reset();
+  await emulator.reset();
   await checkpoint(false);
   gameHasError = false;
   message("");
@@ -484,18 +561,19 @@ async function resetGame() {
 }
 async function stopGame() {
   if (!run) return;
-  if(run.record.mobile){emulator.pause();controller.clear();return stopMobile();}
+  if(run.record.mobile){emulator.pause();clearControls();return stopMobile();}
   emulator.pause();
-  controller.clear();
+  clearControls();
   await checkpoint(false);
   await refreshAuthority(run.records);
   await checkpoint(true);
   await stopLock(run.record.lock);
   await journal.removeMany(run.records);
+  const destination=run.kind==="n64"?"n64":"gb";
   run = null;
-  emulator.close();controller.setTwoSlot(false);
+  emulator.close();emulator=gbEmulator;controller.setTwoSlot(false);
   $("#game-screen .game-header span").textContent="INTEGRAL EMULATOR";
-  show("gb");
+  show(destination);
   await renderRecovery();
   message("SAVをサーバーに保存して終了しました。");
 }
@@ -512,8 +590,7 @@ async function refreshAuthority(records) {
 }
 async function recover(records) {
   if (run) throw new Error("先にEXITでゲームを終了してください。");
-  const expected=records[0].groupSaveIDs || [records[0].saveID];
-  if (expected.length!==records.length || records.some(record=>!expected.includes(record.saveID))) throw new Error("未完了の2SLOT SAVの組み合わせを確認できません。端末内のSAVを保持しています。");
+  records=orderSaveRecoveryRecords(records);
   for (const record of records) {
     if (!slots.some(slot=>slot.save_id===record.saveID && slot.sha256===record.romHash)) throw new Error("ROM登録が変更されています。未送信SAVを端末内に保持しています。");
   }
@@ -666,6 +743,7 @@ for (const element of document.querySelectorAll("[data-screen]")) element.onclic
   if (run) return;
   if (element.dataset.screen === "rom" || element.dataset.screen === "gb") await refreshSlots({restoreLaunch:element.dataset.screen === "gb"});
   if (element.dataset.screen === "mobile") {await refreshSlots();await refreshMobile({restoreLaunch:true});}
+  if (element.dataset.screen === "n64") {await refreshSlots();await refreshN64({restoreLaunch:true});}
   if (element.dataset.screen === "screenshots") await renderScreenshots();
   message("");
   show(element.dataset.screen);
@@ -683,6 +761,13 @@ $("#rom-file").onchange = () => {
 $("#mobile-slot").onchange=()=>perform(()=>refreshMobile());
 $("#attach-mobile-rom").onclick=()=>perform(()=>selectFile({kind:"attach",slot:mobileSlot()}));
 $("#start-mobile").onclick=()=>{const audio=mobileEmulator.prepareAudio(settings.volume);audio.catch(()=>{});perform(async()=>{await audio;await startMobile();});};
+$("#n64-slot").onchange=()=>perform(renderN64Presence);
+$("#attach-n64-rom").onclick=()=>perform(()=>selectFile({kind:"attach",slot:selectedN64Slot()}));
+for(let id=1;id<=4;id++){
+  $("#n64-tp"+id).onchange=()=>perform(renderN64Presence);
+  $("#attach-n64-tp"+id).onclick=()=>perform(()=>selectFile({kind:"attach",slot:selectedN64Slot(id)}));
+}
+$("#start-n64").onclick=()=>{const audio=n64Emulator.prepareAudio(settings.volume);audio.catch(()=>{});perform(async()=>{await audio;await startN64();});};
 $("#start-game").onclick = () => {
   // Unlock audio in the user gesture before waiting on network requests (iOS).
   const audio = emulator.prepareAudio(settings.volume);
@@ -692,7 +777,7 @@ $("#start-game").onclick = () => {
 $("#resume-display").onclick = requestResume;
 $("#pause").onclick = () => {
   if (emulator.running) {
-    emulator.pause(); controller.clear(); $("#pause").textContent = "RESUME";
+    emulator.pause(); clearControls(); $("#pause").textContent = "RESUME";
     perform(() => checkpoint(true));
   } else requestResume();
 };
@@ -746,6 +831,7 @@ $("#display-mode").onchange = () => perform(async () => {
   settings.display = $("#display-mode").value;
   $("#display").style.imageRendering = settings.display;
   await saveSettings();
+  n64Emulator.setDisplay(settings.display);
 });
 function waitForWorkerInstall(worker) {
   return new Promise((resolve,reject) => {
@@ -810,7 +896,7 @@ async function updateApplication() {
 $("#update-app").onclick = () => perform(updateApplication);
 $("#login-update-app").onclick = () => perform(updateApplication);
 $("#take-screenshot").onclick = () => perform(async () => {
-  const blob = await new Promise(resolve => $("#display").toBlob(resolve));
+  const blob = emulator.screenshot?await emulator.screenshot():await new Promise(resolve => $("#display").toBlob(resolve));
   if (!blob) throw new Error("スクリーンショットを保存できません。");
   const data = await blob.arrayBuffer();
   await storage.put("screenshots", {key: crypto.randomUUID(), scope, data, created: Date.now(), filename: run.slots[emulator.selectedPlayer].filename});
@@ -869,7 +955,7 @@ window.visualViewport?.addEventListener("scroll", updateViewport);
 updateViewport();
 document.addEventListener("visibilitychange", () => {
   if (document.hidden && run) {
-    emulator.pause(); controller.clear(); $("#pause").textContent = "RESUME";
+    emulator.pause(); clearControls(); $("#pause").textContent = "RESUME";
     resumeAfterMenu = false;
     perform(() => checkpoint(true));
   }
