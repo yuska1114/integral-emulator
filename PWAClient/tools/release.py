@@ -29,7 +29,10 @@ def verify(root,digest):
         if sha(safe_file(root,n).read_bytes())!=h:raise ValueError('payload checksum mismatch: '+n)
     for n,h in assets.items():
         if h!=m['files']['site/'+n]:raise ValueError('asset checksum mismatch')
-    if not set(m['previous_assets']).issubset(assets):raise ValueError('asset removal requires explicit migration')
+    removed=m.get('removed_assets',{})
+    if (not isinstance(removed,dict) or set(m['previous_assets'])-set(assets)!=set(removed)
+            or any(m['previous_assets'].get(n)!=h for n,h in removed.items())):raise ValueError('asset removal requires explicit migration')
+    for n in removed:safe_file(root,n)
     with zipfile.ZipFile(root/'source'/name) as z:
         meta=json.loads(z.read('PWA_SOURCE.json'))
         if len(z.namelist())!=len(set(z.namelist())) or set(z.namelist())!=set(meta['files'])|{'PWA_SOURCE.json'}:raise ValueError('source inventory mismatch')
