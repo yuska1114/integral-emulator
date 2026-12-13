@@ -41,7 +41,7 @@ class MobileSessionApiV2Tests(unittest.TestCase):
         self.app = LeagueApplication(Path(self.temporary.name))
         self.app.allow_self_registration = True
         self.app.handle_request("POST", "/auth/register", {"username": "Mobile_V2", "password": "mobile v2 test password"})
-        self.token = self.app.handle_request("POST", "/auth/login", {"username": "mobile_v2", "password": "mobile v2 test password"})["token"]["token"]
+        self.token = self.app.handle_request("POST", "/auth/login", {"client_version": "0.5.0-beta", "username": "mobile_v2", "password": "mobile v2 test password"})["token"]["token"]
         result = self.request("POST", "/rom-slots/apply", {"slots": [{
             "slot": 1,
             "filename": "owned-test.gbc",
@@ -174,7 +174,7 @@ class MobileSessionApiV2Tests(unittest.TestCase):
         created = self.request("POST", "/mobile-sessions", body)
         other_token = self.app.handle_request(
             "POST", "/auth/login",
-            {"username": "mobile_v2", "password": "mobile v2 test password"},
+            {"client_version": "0.5.0-beta", "username": "mobile_v2", "password": "mobile v2 test password"},
         )["token"]["token"]
         before = {
             "sessions": self.rows("mobile_sessions"),
@@ -395,7 +395,7 @@ class MobileSessionApiV2Tests(unittest.TestCase):
         self.app.handle_request("POST", "/auth/register", {
             "username": "Mobile_V2_Second", "password": "mobile v2 second password",
         })
-        second_token = self.app.handle_request("POST", "/auth/login", {
+        second_token = self.app.handle_request("POST", "/auth/login", {"client_version": "0.5.0-beta",
             "username": "mobile_v2_second", "password": "mobile v2 second password",
         })["token"]["token"]
         second_slot = self.app.handle_request("POST", "/rom-slots/apply", {"slots": [{

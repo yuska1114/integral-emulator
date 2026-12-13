@@ -72,7 +72,7 @@ static int download(void *c,const IntegralConfigRomSlot *slot,const char *p,Loca
     strcpy(sync->last_hash,"hash"); sync->revision=9; return 0;
 }
 static bool rtc(void *c,char *out,size_t cap)
-{ assert(c==status); step('t'); snprintf(out,cap,"-123"); return true; }
+{ assert(c==status); step('t'); snprintf(out,cap,"1800000000000000:1"); return true; }
 static void window_size(void *c,unsigned *w,unsigned *h)
 { assert(c==status); step('v'); *w=360; *h=480; }
 static bool cleanup(const char *p)
@@ -119,7 +119,7 @@ void integral_gb_mobile_start(const IntegralGbMobileLaunch *l,const IntegralGbMo
     identity(s->server,s->token);
     assert(s->fencing_token==41 && !strcmp(s->game_session_id,"game"));
     assert(!strcmp(s->mobile_session_id,"mobile") && !strcmp(s->scenario_id,"scenario"));
-    assert(!strcmp(l->runtime,self) && !strcmp(l->rom,"same.gbc") && !strcmp(l->rtc_offset,"-123"));
+    assert(!strcmp(l->runtime,self) && !strcmp(l->rom,"same.gbc") && !strcmp(l->rtc_clock,"1800000000000000:1"));
     assert(!strcmp(l->window_width,"360") && !strcmp(l->window_height,"480"));
     assert(!strcmp(l->keys->slot1,"Z,X") && strstr(l->adapter_config,"adapter.bin"));
     assert(s->sync_slot->mobile_guard && s->sync_slot->authoritative_size==32);
@@ -221,7 +221,7 @@ static void check_arguments(void)
 }
 int main(int argc,char **argv)
 {
-    if(argc>1 && !strcmp(argv[1],"--rom")) {assert(argc==38 && !strcmp(argv[29],"--interactive") && !strcmp(argv[30],"--hotkeys") && !strcmp(argv[36],"--controller4"));return 42;}
+    if(argc>1 && !strcmp(argv[1],"--rom")) {assert(argc==40 && !strcmp(argv[29],"--interactive") && !strcmp(argv[30],"--hotkeys") && !strcmp(argv[36],"--controller4") && !strcmp(argv[38],"--rtc-clock") && !strcmp(argv[39],"1800000000000000:1"));return 42;}
     (void)argv;
 #ifdef _WIN32
     char executable[32768];DWORD n=GetModuleFileNameA(NULL,executable,sizeof(executable));assert(n>0 && n<sizeof(executable));self=executable;
@@ -285,4 +285,10 @@ int main(int argc,char **argv)
     reset();n64.slot=&slots[0];slots[0].save_id[0]=0;integral_n64_local_run(&n64);assert(!creates && strstr(status,"REGISTER"));
     puts("N64 LOCAL: argv, preparation, zero/four Transfer Pak slots, process handoff, failures PASS");
     return 0;
+}
+
+int integral_api_get_rtc_clock(const char *server, char *out, size_t size, char *error, size_t error_size)
+{
+    (void)server; (void)error; (void)error_size;
+    snprintf(out,size,"1800000000000000:1"); return 0;
 }

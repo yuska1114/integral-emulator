@@ -314,7 +314,6 @@ int main(int argc, char **argv)
         printf("  discover: %s\n", menu.client_auto_discover ? "automatic" : "manual");
         printf("  client slot2 paths: %s\n", menu.client_sends_slot2_paths ? "on" : "off");
         printf("  speed: x%u (self only)\n", menu.speed_multiplier);
-        printf("  rtc offset minutes: %+d (self only)\n", menu.rtc_offset_minutes);
         printf("  slot1 keys: %s\n", menu.slot1_keys);
         printf("  slot2 keys: %s\n", menu.slot2_keys);
         printf("  client keys: uses slot1 keys\n");

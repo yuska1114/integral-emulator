@@ -1,0 +1,7 @@
+# CC0-1.0: fixed Host clock samples, independent of emulated speed.
+# Logical boundary / UTC seconds. A pause is represented by a UTC jump.
+0 1800000000
+1 1800000000
+20 1800000002
+21 1800000120
+599 1800000121

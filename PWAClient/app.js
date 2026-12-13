@@ -35,6 +35,7 @@ const gbEmulator = new Emulator($("#display"), () => controller.mask(), error =>
 let emulator = gbEmulator;
 const mobileEmulator = new MobileEmulator($("#display"), () => controller.mask(), error => perform(() => {throw error;}));
 for (const core of [gbEmulator,mobileEmulator]) {
+  core.clock = () => server.clock.nowUS();
   core.speed = () => core === mobileEmulator ? 1 : controller.speed;
   core.onGeometry = () => {layout.apply();updateResumeOverlay();};
   core.onStateChange = updateResumeOverlay;
@@ -249,6 +250,7 @@ async function addROM(file, action) {
   } else {
     await requireNoJournal();
     if (action.slot.rom_id && !confirm(`ROM${action.slot.slot}の置換で、共有している旧SAVが削除されます。続けますか？`)) return;
+    await server.synchronizeClock();
     gbEmulator.options=gbRuntimeOptions(settings);
     const initialSave = gbEmulator.load(rom.data);
     gbEmulator.close();
@@ -339,6 +341,7 @@ function updatePlayerPresentation(index = controller.player) {
 controller.onPlayerChange=index=>{emulator.selectPlayer(index);updatePlayerPresentation(index);};
 async function startGame() {
   if (run) return;
+  await server.synchronizeClock();
   await requireNoJournal();
   emulator=gbEmulator;controller.setRoomMode(false);
   const selected=Array.from({length:playSlotCount()},(_,index)=>selectedSlot(index));
@@ -385,7 +388,9 @@ async function refreshMobile({restoreLaunch=false}={}){
   }catch(error){if(error.status===401)throw error;$("#mobile-presence").textContent=error.message;}
 }
 async function startMobile(){
-  if(run)return;await requireNoJournal();
+  if(run)return;
+  await server.synchronizeClock();
+  await requireNoJournal();
   const slot=mobileSlot(),scenario=$("#mobile-scenario").value,rom=await storage.get("roms",romKey(slot));
   if(!rom||await digest(rom.data)!==slot.sha256||!mobileScenarios.some(s=>s.scenario_id===scenario))throw new Error("ROMとシナリオを確認してください。");
   message("Mobileセッションを準備しています…");await mobileEmulator.initialize();
@@ -434,6 +439,7 @@ async function checkpoint(upload = true) {
 }
 async function maintain() {
   if (!run) return;
+  await server.synchronizeClock({force:false});
   await checkpoint(false);
   const lock=run.record.mobile ? mobileSessions().fence(await mobileSessions().heartbeat(run.record.mobile)) : (await server.heartbeat(run.record.lock)).game_session;
   for (const record of run.records) record.lock=lock;
@@ -442,6 +448,7 @@ async function maintain() {
 }
 async function resumeGame() {
   if (!run) return;
+  await server.synchronizeClock();
   assertMobilePlayable();
   await checkpoint(false);
   await refreshAuthority(run.records);

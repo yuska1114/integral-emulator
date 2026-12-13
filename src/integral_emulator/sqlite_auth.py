@@ -71,7 +71,7 @@ class SQLiteAuthService:
         if not client_version_allowed:
             raise ClientVersionNotAllowedError("ASK SERVER ADMIN FOR SUPPORTED VERSION")
         now = datetime.now(timezone.utc)
-        raw_token = issue_secret("token")
+        raw_token = issue_secret("token_rtc1")
         digest = token_digest(raw_token)
         self.repository.create_session(
             {

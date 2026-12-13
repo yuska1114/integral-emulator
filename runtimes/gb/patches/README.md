@@ -25,3 +25,5 @@ python3 scripts/verify_third_party_lock.py --upstream-root <upstream-root>
 ```
 
 これらのpatch自体はMIT Licenseで提供します。SameBoy由来部分の著作権表示とlicenseは、上流のものを維持します。
+
+5. `sameboy-integral-real-time-rtc.patch`：外部UTC時計、HALT、原本保護、値と基準時刻の一体保存。旧RTC offset APIを撤去。

@@ -251,7 +251,7 @@ class ApiTests(unittest.TestCase):
         login = self.app.handle_request(
             "POST",
             "/auth/login",
-            {"username": "lookup-once", "password": "password123", "server_id": "secondary"},
+            {"client_version": "0.5.0-beta", "username": "lookup-once", "password": "password123", "server_id": "secondary"},
         )
         token = login["token"]["token"]
         with patch.object(
@@ -580,7 +580,7 @@ class ApiTests(unittest.TestCase):
             )
             login = self.app.handle_request(
                 "POST", "/auth/login",
-                {"username": "sqlite-auth", "password": "password123"},
+                {"client_version": "0.5.0-beta", "username": "sqlite-auth", "password": "password123"},
             )
             self.app.handle_request("GET", "/me", bearer_token=login["token"]["token"])
         reconcile.assert_not_called()
@@ -1590,27 +1590,28 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(headers["Cache-Control"], "no-store")
         self.assertEqual(headers["Pragma"], "no-cache")
         self.assertEqual(headers["X-Content-Type-Options"], "nosniff")
-        self.assertEqual(handler_class._sensitive_json_headers("/time"), ())
+        self.assertEqual(dict(handler_class._sensitive_json_headers("/time"))["Cache-Control"], "no-store")
+        self.assertEqual(handler_class._sensitive_json_headers("/health"), ())
 
     def test_auth_rate_limits_are_scoped_by_ip_and_account(self) -> None:
         for attempt in range(10):
             self.app.enforce_request_rate_limit(
                 f"192.0.2.{attempt}",
                 "/auth/login",
-                {"username": "Player_A"},
+                {"client_version": "0.5.0-beta", "username": "Player_A"},
                 now=1.0,
             )
         with self.assertRaisesRegex(RateLimitExceeded, "too many authentication attempts"):
             self.app.enforce_request_rate_limit(
                 "192.0.2.250",
                 "/auth/login",
-                {"username": "player_a"},
+                {"client_version": "0.5.0-beta", "username": "player_a"},
                 now=1.0,
             )
         self.app.enforce_request_rate_limit(
             "192.0.2.250",
             "/auth/login",
-            {"username": "player_a"},
+            {"client_version": "0.5.0-beta", "username": "player_a"},
             now=62.0,
         )
 
@@ -2798,12 +2799,12 @@ class ApiTests(unittest.TestCase):
         available_roms = self.fixed_host_available_roms(fixed)
         self.post(
             f"/gb-runtime-fixed-host-sessions/{link['id']}/preflight",
-            {"manifest_digest": digest, "protocol_id": "gb_runtime_fixed_host_v1", "runtime_build_id": "integral-gb-runtime-fixed-host-v2", "available_roms": available_roms},
+            {"manifest_digest": digest, "protocol_id": "gb_runtime_fixed_host_v1", "runtime_build_id": "integral-gb-runtime-fixed-host-utc-v1", "available_roms": available_roms},
             token=token_a,
         )
         ready = self.post(
             f"/gb-runtime-fixed-host-sessions/{link['id']}/preflight",
-            {"manifest_digest": digest, "protocol_id": "gb_runtime_fixed_host_v1", "runtime_build_id": "integral-gb-runtime-fixed-host-v2", "available_roms": []},
+            {"manifest_digest": digest, "protocol_id": "gb_runtime_fixed_host_v1", "runtime_build_id": "integral-gb-runtime-fixed-host-utc-v1", "available_roms": []},
             token=token_b,
         )["gb_runtime_fixed_host_session"]
         self.assertEqual(ready["state"], "READY")
@@ -2924,7 +2925,7 @@ class ApiTests(unittest.TestCase):
         ):
             self.post(
                 f"/gb-runtime-fixed-host-sessions/{link['id']}/preflight",
-                {"manifest_digest": fixed["manifest_digest"], "protocol_id": "gb_runtime_fixed_host_v1", "runtime_build_id": "integral-gb-runtime-fixed-host-v2", "available_roms": available_roms},
+                {"manifest_digest": fixed["manifest_digest"], "protocol_id": "gb_runtime_fixed_host_v1", "runtime_build_id": "integral-gb-runtime-fixed-host-utc-v1", "available_roms": available_roms},
                 token=token,
             )
         host_connection = self.post(f"/gb-runtime-fixed-host-sessions/{link['id']}/relay-ticket", {}, token=token_a)["connection"]
@@ -4009,6 +4010,8 @@ class ApiTests(unittest.TestCase):
         return self.request("GET", path, None, token)
 
     def post(self, path: str, body: dict, token: str | None = None) -> dict:
+        if path == "/auth/login":
+            body = {"client_version": "0.5.0-beta", **body}
         if path == "/rom-slots/apply":
             body = copy.deepcopy(body)
             current_slots = {}

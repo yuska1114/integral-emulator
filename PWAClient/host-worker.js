@@ -11,9 +11,9 @@ self.onmessage=({data})=>{queue=queue.then(async()=>{
     if(command==='start'){
       try{core??=await HostCore.create();result=core.start(input);}finally{wipeInputs(input);}
     }else if(command==='stop'){core?.stop();result=true;}
-    else if(command==='step'){if(!core)throw new Error('Host coreが未起動です。');result=core.step(input?.hostButtons,input?.remoteButtons);}
-    else if(command==='checkpoint'){if(!core)throw new Error('Host coreが未起動です。');result=core.checkpoint();}
-    else if(command==='finish'){if(!core)throw new Error('Host coreが未起動です。');result=core.finish();}
+    else if(command==='step'){if(!core)throw new Error('Host coreが未起動です。');result=core.step(input?.hostButtons,input?.remoteButtons,input?.rtcUnix);}
+    else if(command==='checkpoint'){if(!core)throw new Error('Host coreが未起動です。');result=core.checkpoint(input?.rtcUnix);}
+    else if(command==='finish'){if(!core)throw new Error('Host coreが未起動です。');result=core.finish(input?.rtcUnix);}
     else throw new Error('未対応のHostコマンドです。');
     const transfers=command==='step'?[...result.screens.map(s=>s.pixels.buffer),...result.audio.map(a=>a.buffer)]:command==='finish'?result.candidates.map(a=>a.buffer):[];
     self.postMessage({id,result},transfers);

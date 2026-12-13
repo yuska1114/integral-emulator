@@ -46,3 +46,5 @@ python3 scripts/verify_third_party_lock.py
 
 通常のN64 Runtimeビルドでは、`make frontend`が必要なpatchを適用します。upstream付属のREADME、LICENSE、著作権表示は変更しません。
 変更表示patchは各コンポーネントの最後に適用されます。各変更対象ファイルの冒頭に`Integral Emulator`、表示追加日、該当patchの元の変更日・名前・概要を残します。新しいpatchまたは変更対象ファイルを追加した際の表示漏れは`tests/test_third_party_lock.py`で検出します。
+
+- `mupen64plus-core-real-time-rtc.patch`：UTC/monotonic時計、RTC方針ABI、MBC3のHALT・ラッチ・日数・保存の整合性。変更表示patchより先に適用。

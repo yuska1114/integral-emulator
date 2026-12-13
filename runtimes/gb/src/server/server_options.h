@@ -49,8 +49,7 @@ typedef struct ServerOptions {
     unsigned macro_press_frames;
     bool macro_screenshots;
     bool dump_screenshot;
-    int rtc_offset_minutes;
-    int64_t rtc_offset_seconds;
+    const char *rtc_clock;
     IntegralGBRuntimeKeyConfig slot1_keys;
     IntegralGBRuntimeKeyConfig slot2_keys;
     SDL_Keycode fast_key;

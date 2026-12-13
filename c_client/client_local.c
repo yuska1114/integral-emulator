@@ -94,7 +94,7 @@ static int sync_slot_from_server(AppState *state,
                                  const IntegralConfigRomSlot *slot,
                                  const char *session_save_path,
                                  LocalSyncSlot *sync_slot);
-static bool server_rtc_offset_text(AppState *state, char *out, size_t out_size);
+static bool server_rtc_clock_text(AppState *state, char *out, size_t out_size);
 static int prepare_n64_runtime_transfer_slot(AppState *state,
                                            unsigned transfer_slot,
                                            const char *transfer_dir,
@@ -809,28 +809,16 @@ void poll_local_save_notice(AppState *state)
 }
 
 
-static bool server_rtc_offset_text(AppState *state, char *out, size_t out_size)
+static bool server_rtc_clock_text(AppState *state, char *out, size_t out_size)
 {
-    long long server_time = 0;
     char error[160];
-    if (integral_api_get_server_time(state->login.server, &server_time, error, sizeof(error)) != 0) {
-        copy_text(out, out_size, "0");
-        snprintf(state->login.status, sizeof(state->login.status), "SERVER RTC DEVICE CLOCK FALLBACK: %.80s", error);
+    if (integral_api_get_rtc_clock(state->login.server, out, out_size, error, sizeof(error)) != 0) {
+        snprintf(state->login.status, sizeof(state->login.status), "SERVER RTC REQUIRED: %.100s", error);
         client_log(state, "server_rtc_failed", "error=%s", error);
-        return true;
+        return false;
     }
-    long long local_time = (long long)time(NULL);
-    long long offset_seconds = server_time - local_time;
-    snprintf(out, out_size, "%lld", offset_seconds);
-    client_log(state,
-               "server_rtc_offset",
-               "server=%lld local=%lld offset_seconds=%lld",
-               server_time,
-               local_time,
-               offset_seconds);
     return true;
 }
-
 
 static int prepare_n64_runtime_transfer_slot(AppState *state,
                                            unsigned transfer_slot,
@@ -1013,7 +1001,7 @@ static void start_offline_n64_runtime(AppState *state)
         .config_dir = "runtime/offline-n64/config", .data = paths.data,
         .screenshot_dir = "screenshot", .save_dir = save_dir, .save_name = save_name,
         .video = paths.video, .audio = paths.audio, .input = paths.input, .rsp = paths.rsp,
-        .controller_map = controller_map, .hotkeys = hotkeys,
+        .controller_map = controller_map, .hotkeys = hotkeys, .rtc_clock = "local",
         .transfer_rom_paths = {rom_paths[0], rom_paths[1], rom_paths[2], rom_paths[3]},
         .transfer_save_paths = {save_paths[0], save_paths[1], save_paths[2], save_paths[3]},
         .extra_controller_maps = {extra_maps[0], extra_maps[1], extra_maps[2]},
@@ -1154,7 +1142,7 @@ static int gb_local_download(void *context, const IntegralConfigRomSlot *slot,
 
 static bool gb_local_rtc(void *context, char *out, size_t size)
 {
-    return server_rtc_offset_text(context, out, size);
+    return server_rtc_clock_text(context, out, size);
 }
 
 
@@ -1247,7 +1235,7 @@ static void start_offline_gb_runtime(AppState *state)
     const IntegralGbLocalLaunch launch = {
         .runtime = runtime, .rom1 = rom1, .save1 = save1,
         .rom2 = second[0] ? rom2 : NULL, .save2 = second[0] ? save2 : NULL,
-        .rtc_offset = "0", .ir_off_delay_ticks = delay_text,
+        .rtc_clock = "local", .ir_off_delay_ticks = delay_text,
         .sgb = integral_config_sgb_enabled(state->config_path) ? "enable" : "disable",
         .window_width = width_text, .window_height = height_text, .keys = &state->keys,
     };

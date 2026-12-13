@@ -35,5 +35,6 @@
   "mobile-emulator.js": "text/javascript; charset=utf-8",
   "runtime/mobile.js": "text/javascript; charset=utf-8",
   "runtime/mobile.wasm": "application/wasm",
-  "libmobile-LICENSE.txt": "text/plain; charset=utf-8"
+  "libmobile-LICENSE.txt": "text/plain; charset=utf-8",
+  "clock.js": "text/javascript; charset=utf-8"
 }

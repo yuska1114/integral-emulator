@@ -5,6 +5,21 @@ import {createHash} from 'node:crypto';
 import {HostCore} from '../host-core.js';
 import {hostInput,RTC_ORIGIN} from './host-fixture.js';
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
+test('RTC is one explicit Host input: frames cannot accelerate it and HALT has no catch-up',async()=>{
+  const core=await HostCore.create(),input=hostInput({rtc:true,cgb:true});
+  input.saves[1][8192+16]=0x40;
+  const start=input.rtcTargetUnix;
+  const initial=core.start(input);
+  for(let i=0;i<120;i++)core.step(0,0,start);
+  assert.deepEqual(core.checkpoint().rtc,initial.rtc);
+  core.step(0,0,start+3600);
+  const advanced=core.checkpoint();
+  assert.equal(advanced.rtc[0][3],initial.rtc[0][3]+1);
+  assert.deepEqual(advanced.rtc[1],initial.rtc[1]);
+  const final=core.finish(start+3601);
+  for(const save of final.candidates)
+    assert.equal(Number(new DataView(save.buffer).getBigUint64(save.length-8,true)),start+3601);
+});
 test('Fixed Host WASM links two cores, routes distinct inputs and emits native finish candidates',async()=>{
   const c=await HostCore.create(),input=hostInput(),owned=[...input.roms,...input.saves];
   const first=c.start(input);assert.equal(first.frame,0);assert.ok(owned.every(a=>a.every(b=>b===0)));

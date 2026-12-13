@@ -9,7 +9,7 @@ async function setup(mode='trade',saveSize=8){
  const session=await roomSession('host',mode),candidates=[new Uint8Array(saveSize).fill(90),new Uint8Array(saveSize).fill(165)],calls=[],messages=[];
  const report={frame:42,terminalDigest:'12'.repeat(32),saveSizes:[saveSize,saveSize],saveHashes:await Promise.all(candidates.map(c=>digest(c)))};
  const host=Object.create(RoomHost.prototype);
- Object.assign(host,{session,running:true,closed:false,userID:'host',coreReady:true,metrics:{frames:42},encoder:{close(){}},media:{clearAudio(){}},runtime:{async finish(){return {report,candidates};},async close(){}},lock:{game_session_id:'lock',fencing_token:7},onStatus:m=>messages.push(m),server:{async request(method,path,body){calls.push({method,path,body:structuredClone(body)});return {gb_runtime_fixed_host_session:{...session,state:'FINISHED'}};}}});
+ Object.assign(host,{session,running:true,closed:false,userID:'host',coreReady:true,metrics:{frames:42},encoder:{close(){}},media:{clearAudio(){}},runtime:{async finish(){return {report,candidates};},async close(){}},lock:{game_session_id:'lock',fencing_token:7},onStatus:m=>messages.push(m),server:{clock:{nowUS:()=>1800000000000000},async request(method,path,body){calls.push({method,path,body:structuredClone(body)});return {gb_runtime_fixed_host_session:{...session,state:'FINISHED'}};}}});
  host.send=(type,payload)=>{assert.equal(type,TYPES.TERMINAL);host.sent=payload.slice();return 1;};
  return {host,candidates,calls,messages};
 }

@@ -37,7 +37,7 @@ C Clientの`SETTINGS > OPTIONS > SGB`が`ENABLE`で、`PLAY GAME > GB MODE`を1�
 転送するまでは中央のGB画面だけを表示し、ゲーム側ボーダーが有効になった後はそのボーダーも
 表示します。SERVER2、Mobile Mode、Link Cable ROOMでは従来どおり160×144表示です。
 
-MOBILE MODEはログイン後のGB MODEと同じサーバー時刻補正をRTCへ適用します。終了確認から戻った場合は
+MOBILE MODEはログイン後のGB MODEと同じサーバーUTCとmonotonic clockに基づいてRTCを進めます。終了確認から戻った場合は
 バッテリーSAVを書き出し、正常終了結果とSAVのサイズ・hashが一致した場合だけClientが
 サーバーへ反映します。入力にはClientのSLOT 1と共通操作の割当を使用しますが、倍速操作は
 無効です。SERVER2では同じROMを2つの

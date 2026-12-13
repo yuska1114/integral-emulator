@@ -6,7 +6,9 @@ import {syntheticROM} from "./fixture.js";
 
 test("built WASM runs GB/GBC/SGB, handles PAL01, audio, input and MBC3 RTC battery round trips", async () => {
   const gb = await createGB();
+  assert.equal(gb._integral_set_rtc_time(1800000000000000),0);
   for (const options of [{}, {cgb: true}, {cgb: true, rtc: true}, {sgb: true}, {sgb: true, cgb: true}]) {
+    gb._integral_set_rtc_time(1800000000000000);
     const rom = syntheticROM(options);
     const pointer = gb._malloc(rom.length);
     gb.HEAPU8.set(rom, pointer);
@@ -46,6 +48,7 @@ test("built WASM runs GB/GBC/SGB, handles PAL01, audio, input and MBC3 RTC batte
 
 test("SGB game-provided border switches output to 256x224 after real CHR_TRN and PCT_TRN packets", async () => {
   const gb = await createGB();
+  assert.equal(gb._integral_set_rtc_time(1800000000000000),0);
   const rom = syntheticROM({sgb: true, border: true});
   const pointer = gb._malloc(rom.length);
   gb.HEAPU8.set(rom, pointer);
@@ -63,8 +66,10 @@ test("SGB game-provided border switches output to 256x224 after real CHR_TRN and
 
 test("reset restarts GB/GBC/SGB cartridges while preserving battery RAM and RTC registers", async () => {
   const gb = await createGB();
+  assert.equal(gb._integral_set_rtc_time(1800000000000000),0);
   assert.equal(gb._integral_reset(),-1);
   for (const options of [{},{cgb:true},{cgb:true,rtc:true},{sgb:true,border:true}]) {
+    gb._integral_set_rtc_time(1800000000000000);
     const rom = syntheticROM({...options,resetMarker:true}), pointer = gb._malloc(rom.length);
     gb.HEAPU8.set(rom,pointer);
     const size = gb._integral_load(pointer,rom.length,48000);gb._free(pointer);
@@ -101,8 +106,9 @@ test("reset restarts GB/GBC/SGB cartridges while preserving battery RAM and RTC 
 
 
 test("2SLOT runs both clocks, exchanges real serial bytes and routes input independently of presentation", async () => {
-  const gb=await createGB();
+  const gb=await createGB();gb._integral_set_rtc_time(1800000000000000);
   for (const mode of [{},{cgb:true},{sgb:true,border:true}]) {
+    gb._integral_set_rtc_time(1800000000000000);
     const saves=[];
     for (let index=0;index<2;index++) {
       const rom=syntheticROM({...mode,resetMarker:true,link:{byte:index?0x3c:0xa5,internal:index===0,pattern:index?0x0f:0xf0}});
@@ -133,7 +139,7 @@ test("2SLOT runs both clocks, exchanges real serial bytes and routes input indep
 });
 
 test('SGB policy and IR delay reach both real cores, survive RESET and preserve CGB priority',async()=>{
- const gb=await createGB();
+ const gb=await createGB();gb._integral_set_rtc_time(1800000000000000);
  function load(options,second=false){const rom=syntheticROM(options),p=gb._malloc(rom.length);gb.HEAPU8.set(rom,p);const size=(second?gb._integral_load_second:gb._integral_load)(p,rom.length,48000);gb._free(p);assert.equal(size,8192);}
  assert.equal(gb._integral_configure(0,64),0);load({sgb:true});assert.equal(gb._integral_model(),2);assert.equal(gb._integral_booting(),0);assert.equal(gb._integral_ir_off_delay(0),64);gb._integral_reset();assert.equal(gb._integral_ir_off_delay(0),64);
  assert.equal(gb._integral_configure(1,0),0);load({sgb:true});assert.equal(gb._integral_model(),0x101);assert.equal(gb._integral_ir_off_delay(0),0);

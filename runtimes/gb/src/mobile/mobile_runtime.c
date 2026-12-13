@@ -1,5 +1,6 @@
 /* SPDX-FileCopyrightText: 2026 yuska (GitHub: @yuska1114) */
 /* SPDX-License-Identifier: GPL-3.0-or-later */
+#include "../../../common/rtc_clock.h"
 #include "mobile_runtime_host.h"
 
 #include "../common/net_compat.h"
@@ -31,7 +32,7 @@ typedef struct RuntimeOptions {
   const char *rom_path, *save_path, *config_path, *manifest_path, *result_path;
   const char *input_script_path;
   unsigned scale, window_width, window_height, frame_limit, screenshot_every;
-  int64_t rtc_offset_seconds;
+  const char *rtc_clock;
   IntegralGBRuntimeKeyConfig slot1_keys;
   SDL_Keycode fast_key, screenshot_key, escape_key, turbo_hold_key, reset_key;
   bool headless, dump_screenshot;
@@ -63,15 +64,6 @@ static int parse_unsigned(const char *text, unsigned *out) {
   *out = (unsigned)value;
   return 0;
 }
-static int parse_rtc_offset_seconds(const char *text, int64_t *out) {
-  char *end = NULL;
-  errno = 0;
-  long long value = strtoll(text, &end, 10);
-  if (errno || !end || *end || value < -315360000LL || value > 315360000LL)
-    return -1;
-  *out = (int64_t)value;
-  return 0;
-}
 static int parse_options(int argc, char **argv, RuntimeOptions *o) {
   memset(o, 0, sizeof(*o));
   o->scale = integral_display_scale_from_environment(
@@ -93,10 +85,8 @@ static int parse_options(int argc, char **argv, RuntimeOptions *o) {
       o->manifest_path = argv[++i];
     else if (!strcmp(argv[i], "--runtime-result") && i + 1 < argc)
       o->result_path = argv[++i];
-    else if (!strcmp(argv[i], "--rtc-offset-seconds") && i + 1 < argc) {
-      if (parse_rtc_offset_seconds(argv[++i], &o->rtc_offset_seconds))
-        return -1;
-    }
+    else if (!strcmp(argv[i], "--rtc-clock") && i + 1 < argc)
+      o->rtc_clock = argv[++i];
     else if (!strcmp(argv[i], "--input-script") && i + 1 < argc)
       o->input_script_path = argv[++i];
     else if (!strcmp(argv[i], "--slot1-keys") && i + 1 < argc) {
@@ -397,7 +387,7 @@ int integral_gb_runtime_mobile_runtime_main(int argc, char **argv) {
     fprintf(
         stderr,
         "Usage: %s --rom PATH --save PATH --config PATH --session-manifest "
-        "PATH --runtime-result PATH [--rtc-offset-seconds N] [--headless] "
+        "PATH --runtime-result PATH [--rtc-clock UTC_US:MONOTONIC_US|local] [--headless] "
         "[--frames N] [--scale auto|1|2|3|4|5|6] "
         "[--window-width N --window-height N] "
         "[--slot1-keys SPEC] [--fast-key KEY] [--screenshot-key KEY] "
@@ -406,6 +396,7 @@ int integral_gb_runtime_mobile_runtime_main(int argc, char **argv) {
         argv[0]);
     return 2;
   }
+  if (!integral_rtc_set_process_anchor(o.rtc_clock)) return 2;
   InputScript input_script;
   if (load_input_script(&input_script, o.input_script_path)) {
     fprintf(stderr, "failed to load input script\n");
@@ -465,10 +456,6 @@ int integral_gb_runtime_mobile_runtime_main(int argc, char **argv) {
                                        .model = model,
                                        .skip_boot_rom = true};
     if (integral_gb_runtime_slot_init(&slot, &cfg))
-      running = false;
-    else if (o.rtc_offset_seconds != 0 &&
-             integral_gb_runtime_slot_apply_rtc_offset_seconds(
-                 &slot, o.rtc_offset_seconds) < 0)
       running = false;
   }
   IntegralGBRuntimeMobileAdapterBridge bridge;

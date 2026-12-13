@@ -10,7 +10,7 @@
 #include "slot.h"
 #include "content_hash.h"
 
-#define INTEGRAL_GB_RUNTIME_LINK_ABI_ID "ilp-det-v3-draft"
+#define INTEGRAL_GB_RUNTIME_LINK_ABI_ID "ilp-utc-v1"
 #define INTEGRAL_GB_RUNTIME_LINK_MAX_CORE_CALLS_PER_FRAME 200000u
 
 typedef struct IntegralGBRuntimeLinkEngineConfig {
@@ -23,7 +23,6 @@ typedef struct IntegralGBRuntimeLinkEngineConfig {
     const uint8_t *input_a;
     const uint8_t *input_b;
     size_t input_frames;
-    uint64_t rtc_offset_seconds;
     uint64_t rtc_target_unix;
     unsigned ir_off_delay_ticks;
     bool sgb_disabled;
@@ -76,6 +75,7 @@ typedef struct IntegralGBRuntimeLinkEngine {
     bool sensitive_zeroized;
     unsigned display_role;
     uint64_t logical_frame;
+    uint64_t rtc_unix;
     const uint8_t *input_a;
     const uint8_t *input_b;
     size_t input_frames;
@@ -89,6 +89,7 @@ typedef struct IntegralGBRuntimeLinkEngine {
     bool preserve_both_audio;
 } IntegralGBRuntimeLinkEngine;
 
+int integral_gb_runtime_link_engine_set_time(IntegralGBRuntimeLinkEngine *engine, uint64_t utc);
 int integral_gb_runtime_link_engine_init(IntegralGBRuntimeLinkEngine *engine,
                                  const IntegralGBRuntimeLinkEngineConfig *config);
 IntegralGBRuntimeLinkSavePreflightStatus

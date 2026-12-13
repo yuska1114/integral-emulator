@@ -31,19 +31,23 @@ def deploy(bundle,digest,target,state_dir,apply=False):
         old={};written=[];source=safe_file(target,'source/'+m['source_name']);source.parent.mkdir(mode=0o755,exist_ok=True);checksum=safe_file(target,'source/'+m['source_name']+'.sha256')
         if source.exists() or checksum.exists():raise ValueError('source snapshot already exists')
         try:
-            for n in m['assets']:
+            for n in sorted(set(m['assets'])|set(m.get('removed_assets',{}))):
                 p=safe_file(target,n);old[p]=p.read_bytes() if p.exists() else None
                 if old[p] is not None:
                     dst=backup/n;dst.parent.mkdir(parents=True,exist_ok=True);dst.write_bytes(old[p])
             old[state_path]=state_path.read_bytes() if state_path.exists() else None
             (backup/'state.before.json').write_bytes(old[state_path] or b'{}\n')
             for p,data in [(source,(bundle/'source'/m['source_name']).read_bytes()),(checksum,(m['files']['source/'+m['source_name']]+'  '+m['source_name']+'\n').encode())]:written.append(p);write_atomic(p,data)
-            for n in [*sorted(set(m['assets'])-{'service-worker.js'}),'service-worker.js']:
+            for n in sorted(set(m['assets'])-{'service-worker.js'}):
                 p=safe_file(target,n);p.parent.mkdir(parents=True,exist_ok=True,mode=0o755);written.append(p);write_atomic(p,(bundle/'site'/n).read_bytes())
+            for n in m.get('removed_assets',{}):
+                p=safe_file(target,n);written.append(p);p.unlink()
+            p=safe_file(target,'service-worker.js');written.append(p);write_atomic(p,(bundle/'site/service-worker.js').read_bytes())
             if any(sha(safe_file(target,n).read_bytes())!=h for n,h in m['assets'].items()):raise ValueError('installed PWA checksum mismatch')
+            if any(safe_file(target,n).exists() for n in m.get('removed_assets',{})):raise ValueError('retired asset still exists')
             result={**m,'manifest_sha256':digest,'target':str(target),'backup':str(backup)}
             written.append(state_path);write_atomic(state_path,encoded(result));(backup/'result.json').write_bytes(encoded(result))
-            return {'verified':True,'applied':True,'pwa_version':m['pwa_version'],'pwa_cache':m['pwa_cache'],'backup':str(backup)}
+            return {'verified':True,'applied':True,'pwa_version':m['pwa_version'],'pwa_cache':m['pwa_cache'],'backup':str(backup),'removed_assets':sorted(m.get('removed_assets',{}))}
         except BaseException:
             for p in reversed(written):
                 if old.get(p) is None:p.unlink(missing_ok=True)

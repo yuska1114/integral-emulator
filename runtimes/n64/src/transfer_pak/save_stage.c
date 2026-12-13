@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
+#include "../../../common/rtc_clock.h"
 #if !defined(_WIN32) && !defined(_POSIX_C_SOURCE)
 #define _POSIX_C_SOURCE 200809L
 #endif
@@ -103,14 +104,7 @@ static int copy_range_atomic(const char *source_path, uint32_t offset,
     return result;
 }
 
-static void put_le64(unsigned char *output, uint64_t value)
-{
-    int index;
-    for (index = 0; index < 8; ++index) {
-        output[index] = (unsigned char)((value >> (unsigned int)(index * 8)) &
-                                        0xffu);
-    }
-}
+
 
 static uint64_t get_le64(const unsigned char *input)
 {
@@ -130,40 +124,11 @@ static int rtc_time_fields_valid(const unsigned char *data)
 
 static int rtc_trailer_valid(const unsigned char *data)
 {
-    uint64_t now = (uint64_t)time(NULL);
+    uint64_t now = integral_rtc_now_seconds(NULL);
     uint64_t last = get_le64(data + 40u);
     return rtc_time_fields_valid(data) && rtc_time_fields_valid(data + 20u) &&
            last >= TRANSFER_PAK_RTC_REASONABLE_EPOCH &&
            (now == (uint64_t)-1 || last <= now);
-}
-
-static int make_synthetic_mbc3_rtc(unsigned char trailer[48])
-{
-    time_t now;
-    struct tm tm_now;
-
-    memset(trailer, 0, 48);
-    now = time(NULL);
-    if (now == (time_t)-1) {
-        return -1;
-    }
-#ifdef _WIN32
-    if (localtime_s(&tm_now, &now) != 0) {
-        return -1;
-    }
-#else
-    if (localtime_r(&now, &tm_now) == NULL) {
-        return -1;
-    }
-#endif
-    trailer[0] = (unsigned char)tm_now.tm_sec;
-    trailer[4] = (unsigned char)tm_now.tm_min;
-    trailer[8] = (unsigned char)tm_now.tm_hour;
-    trailer[12] = (unsigned char)(tm_now.tm_yday & 0xff);
-    trailer[16] = (unsigned char)((tm_now.tm_yday >> 8) & 0x01);
-    memcpy(trailer + 20u, trailer, 20u);
-    put_le64(trailer + 40u, (uint64_t)now);
-    return 0;
 }
 
 int transfer_pak_memory_rtc(int has_rtc, size_t ram, const unsigned char *save,
@@ -175,48 +140,23 @@ int transfer_pak_memory_rtc(int has_rtc, size_t ram, const unsigned char *save,
         memcpy(rtc, save + ram, 48);
         return 1;
     }
-    return make_synthetic_mbc3_rtc(rtc) == 0 ? 1 : -1;
+    return -1; /* Preserve missing/corrupt existing RTC; never synthesize a repair. */
 }
 
-static int write_synthetic_mbc3_rtc(const char *target_path)
-{
-    unsigned char trailer[48];
-    char temporary[TRANSFER_PAK_STORAGE_PATH_CAPACITY + 16u];
-    FILE *output;
-    int length;
-    if (make_synthetic_mbc3_rtc(trailer) != 0) return -1;
-
-    length = snprintf(temporary, sizeof(temporary), "%s.part", target_path);
-    if (length < 0 || (size_t)length >= sizeof(temporary)) {
-        return -1;
-    }
-    output = integral_fopen(temporary, "wb");
-    if (output == NULL ||
-        fwrite(trailer, 1, sizeof(trailer), output) != sizeof(trailer) ||
-        fclose(output) != 0) {
-        if (output != NULL) (void)fclose(output);
-        (void)remove_path(temporary);
-        return -1;
-    }
-    if (transfer_pak_storage_replace(temporary, target_path) != 0) {
-        (void)remove_path(temporary);
-        return -1;
-    }
-    return 0;
-}
-
-static int repair_mbc3_rtc_if_needed(const char *rtc_path)
+static int validate_mbc3_rtc(const char *rtc_path)
 {
     FILE *file = integral_fopen(rtc_path, "rb");
     unsigned char trailer[TRANSFER_PAK_MBC3_RTC_TRAILER_SIZE];
     int valid = 0;
     if (file != NULL) {
-        valid = fread(trailer, 1, sizeof(trailer), file) == sizeof(trailer) &&
-                fclose(file) == 0 && rtc_trailer_valid(trailer);
+        size_t count = fread(trailer, 1, sizeof(trailer), file);
+        int extra = fgetc(file);
+        int closed = fclose(file);
+        valid = count == sizeof(trailer) && extra == EOF && closed == 0 && rtc_trailer_valid(trailer);
         file = NULL;
     }
     if (file != NULL) (void)fclose(file);
-    return valid ? 0 : write_synthetic_mbc3_rtc(rtc_path);
+    return valid ? 0 : -1;
 }
 
 int transfer_pak_save_stage_prepare(TransferPakSaveStage *stage, const char *rom_path,
@@ -235,41 +175,8 @@ int transfer_pak_save_stage_prepare(TransferPakSaveStage *stage, const char *rom
     if (transfer_pak_storage_file_size(save_path, &save_size) != 0) {
         return -1;
     }
-    if (ram_size == 0u || save_size <= ram_size) {
-        if (save_size == ram_size && gb_has_mbc3_rtc(rom_path)) {
-            stage->ram_size = ram_size;
-            stage->original_size = save_size;
-            stage->merged_size = save_size + TRANSFER_PAK_MBC3_RTC_TRAILER_SIZE;
-            if (copy_path(stage->original_path, sizeof(stage->original_path),
-                          save_path) != 0) {
-                return -1;
-            }
-            length = snprintf(stage->working_path, sizeof(stage->working_path),
-                              "%s.mupen", save_path);
-            if (length < 0 || (size_t)length >= sizeof(stage->working_path) ||
-                copy_range_atomic(save_path, 0u, stage->working_path,
-                                  ram_size) != 0) {
-                transfer_pak_save_stage_discard(stage);
-                return -1;
-            }
-            length = snprintf(stage->rtc_path, sizeof(stage->rtc_path),
-                              "%s.rtc", stage->working_path);
-            if (length < 0 || (size_t)length >= sizeof(stage->rtc_path) ||
-                write_synthetic_mbc3_rtc(stage->rtc_path) != 0) {
-                transfer_pak_save_stage_discard(stage);
-                return -1;
-            }
-            stage->active = 1;
-            if (copy_path(mupen_path, mupen_path_capacity,
-                          stage->working_path) != 0) {
-                transfer_pak_save_stage_discard(stage);
-                return -1;
-            }
-            printf("N64 Runtime: synthesized missing MBC3 RTC trailer for %s\n",
-                   save_path);
-            fflush(stdout);
-            return 0;
-        }
+    if ((ram_size == 0u && !gb_has_mbc3_rtc(rom_path)) || save_size <= ram_size) {
+        if (gb_has_mbc3_rtc(rom_path)) return -1;
         return copy_path(mupen_path, mupen_path_capacity, save_path);
     }
     stage->ram_size = ram_size;
@@ -293,7 +200,7 @@ int transfer_pak_save_stage_prepare(TransferPakSaveStage *stage, const char *rom
             copy_range_atomic(save_path, ram_size, stage->rtc_path,
                               TRANSFER_PAK_MBC3_RTC_TRAILER_SIZE) != 0 ||
             (gb_has_mbc3_rtc(rom_path) &&
-             repair_mbc3_rtc_if_needed(stage->rtc_path) != 0)) {
+             validate_mbc3_rtc(stage->rtc_path) != 0)) {
             transfer_pak_save_stage_discard(stage);
             return -1;
         }

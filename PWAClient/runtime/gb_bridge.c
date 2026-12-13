@@ -4,8 +4,20 @@
 #include "rom_profile.h"
 #include "sgb2_boot.h"
 #include <stdlib.h>
+#include <math.h>
 #include <string.h>
 
+/* JS supplies a sampled UTC value at each execution/save boundary. */
+static uint64_t rtc_utc;
+static uint64_t rtc_clock(void *unused) { (void)unused; return rtc_utc; }
+int integral_set_rtc_time(double utc_us)
+{
+    if (!isfinite(utc_us) || utc_us < 852076800000000.0 || utc_us > 9007199254740991.0) return -1;
+    uint64_t seconds = (uint64_t)(utc_us / 1000000.0);
+    if (seconds < rtc_utc) return -1;
+    rtc_utc = seconds;
+    return 0;
+}
 typedef struct {
     GB_gameboy_t *game;
     uint32_t pixels[256 * 224];
@@ -77,7 +89,7 @@ static void close_slot(Slot *slot)
 }
 void integral_close(void)
 {
-    close_slot(&slots[0]); close_slot(&slots[1]); selected = 0;
+    close_slot(&slots[0]); close_slot(&slots[1]); selected = 0; rtc_utc = 0;
 }
 static void initialize_after_boot(GB_gameboy_t *game)
 {
@@ -95,7 +107,7 @@ static void initialize_after_boot(GB_gameboy_t *game)
 }
 static int load_slot(Slot *slot, const uint8_t *rom, unsigned size, unsigned rate)
 {
-    if (size < 0x150 || size > 0x800000 || rate < 8000 || rate > 192000) return -1;
+    if (rtc_utc < 852076800 || size < 0x150 || size > 0x800000 || rate < 8000 || rate > 192000) return -1;
     IntegralGBRuntimeRomProfile profile = {.cgb_flag = rom[0x143], .sgb_flag = rom[0x146], .old_licensee = rom[0x14b]};
     GB_model_t model; IntegralGBRuntimeRomModelReason reason;
     if (integral_gb_runtime_rom_profile_select_model(&profile, &model, &reason, NULL, 0) != 0) return -1;
@@ -104,6 +116,7 @@ static int load_slot(Slot *slot, const uint8_t *rom, unsigned size, unsigned rat
     if (!slot->game) return -1;
     GB_gameboy_t *game = slot->game;
     GB_init(game, model); GB_set_user_data(game, slot);
+    GB_set_rtc_clock_callback(game, rtc_clock, NULL);
     GB_set_infrared_off_delay(game, ir_off_delay_ticks);
     GB_set_pixels_output(game, slot->pixels); GB_set_rgb_encode_callback(game, encode_rgb);
     GB_set_border_mode(game, GB_is_sgb(game) ? GB_BORDER_SGB : GB_BORDER_NEVER);
@@ -116,7 +129,8 @@ static int load_slot(Slot *slot, const uint8_t *rom, unsigned size, unsigned rat
 }
 int integral_load(const uint8_t *rom, unsigned size, unsigned rate)
 {
-    integral_close(); return load_slot(&slots[0], rom, size, rate);
+    close_slot(&slots[0]); close_slot(&slots[1]); selected = 0;
+    return load_slot(&slots[0], rom, size, rate);
 }
 int integral_load_second(const uint8_t *rom, unsigned size, unsigned rate)
 {
@@ -192,7 +206,8 @@ int integral_save_for(unsigned index, uint8_t *out, unsigned size) { return inde
 int integral_restore_for(unsigned index, const uint8_t *data, unsigned size)
 {
     if (index > 1 || !slots[index].game || size != (unsigned)GB_save_battery_size(slots[index].game)) return -1;
-    GB_load_battery_from_buffer(slots[index].game, data, size); return 0;
+    GB_load_battery_from_buffer(slots[index].game, data, size);
+    return slots[index].game->rtc_clock_error ? -2 : 0;
 }
 int integral_save_size(void) { return integral_save_size_for(0); }
 int integral_save(uint8_t *out, unsigned size) { return integral_save_for(0, out, size); }

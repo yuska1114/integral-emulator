@@ -2,7 +2,7 @@
 // Stage 1 core API. No Server, storage, Relay or UI dependencies.
 import createRoomHost from './runtime/room-host.js';
 export const HOST_CORE_ABI='integral-pwa-fixed-host-core-v1';
-export const HOST_RUNTIME_BUILD='integral-gb-runtime-fixed-host-v2';
+export const HOST_RUNTIME_BUILD='integral-gb-runtime-fixed-host-utc-v1';
 import {validateInputs,wipeInputs} from './host-core-input.js';
 export class HostCore {
   constructor(module){this.module=module;}
@@ -15,6 +15,7 @@ export class HostCore {
       const [a,b,sa,sb]=pointers;
       const code=m._room_host_start(a,input.roms[0].length,b,input.roms[1].length,sa,input.saves[0].length,sb,input.saves[1].length,input.rtcTargetUnix,input.irOffDelayTicks??32,Number(input.sgbDisabled??false));
       if(code!==0)throw Object.assign(new Error(code===-11?'RTCを含むSAVが必要です。':code===-12?'RTC SAV形式に対応していません。':'Fixed Host coreを初期化できません。'),{code});
+      this.rtcUnix=input.rtcTargetUnix;
       return this.checkpoint();
     }catch(error){this.stop();throw error;}
     finally{
@@ -22,7 +23,12 @@ export class HostCore {
       wipeInputs(input);
     }
   }
-  step(hostButtons=0,remoteButtons=0){
+  updateClock(utc=this.rtcUnix){
+    if(!Number.isSafeInteger(utc)||this.module._room_host_set_time(utc)!==0)throw new Error('HostのRTC時刻入力が不正です。');
+    this.rtcUnix=utc;
+  }
+  step(hostButtons=0,remoteButtons=0,utc=this.rtcUnix){
+    this.updateClock(utc);
     const m=this.module;
     try{
       if(!Number.isInteger(hostButtons)||hostButtons<0||hostButtons>255||!Number.isInteger(remoteButtons)||remoteButtons<0||remoteButtons>255||m._room_host_step(hostButtons,remoteButtons)!==0)throw new Error('Host coreのフレーム実行に失敗しました。');
@@ -36,11 +42,13 @@ export class HostCore {
       return {frame:m._room_host_frame(),frameMs:m._room_host_frame_ms(),sampleRate:48000,screens,audio};
     }catch(error){this.stop();throw error;}
   }
-  checkpoint(){
+  checkpoint(utc=this.rtcUnix){
+    this.updateClock(utc);
     if(this.module._room_host_checkpoint(0)!==0)throw new Error('Host状態を取得できません。');
     return JSON.parse(this.module.UTF8ToString(this.module._room_host_report_json()));
   }
-  finish(){
+  finish(utc=this.rtcUnix){
+    this.updateClock(utc);
     const m=this.module;
     try{
       if(m._room_host_checkpoint(1)!==0)throw new Error('Host終了候補を作成できません。');

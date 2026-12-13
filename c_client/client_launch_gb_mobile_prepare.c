@@ -191,15 +191,20 @@ void integral_gb_mobile_run(const IntegralGbMobileRequest *request)
     const char *runtime = request->runtime;
     unsigned gb_window_width = 0u, gb_window_height = 0u;
     char gb_window_width_text[16], gb_window_height_text[16];
-    char rtc_offset_text[32];
+    char rtc_clock_text[64];
     request->window_size(request->context, &gb_window_width, &gb_window_height);
     snprintf(gb_window_width_text, sizeof(gb_window_width_text), "%u", gb_window_width);
     snprintf(gb_window_height_text, sizeof(gb_window_height_text), "%u", gb_window_height);
-    (void)request->rtc(request->context, rtc_offset_text, sizeof(rtc_offset_text));
+    if (!request->rtc(request->context, rtc_clock_text, sizeof(rtc_clock_text))) {
+        integral_api_cancel_mobile_session(request->server, request->token, mobile_session_id,
+            game_session_id, fencing_token, "server RTC unavailable", error, sizeof(error));
+        (void)request->cleanup(runtime_dir);
+        return;
+    }
     const IntegralGbMobileLaunch launch = {
         .runtime = runtime, .rom = slot.rom_path, .save = save_path,
         .adapter_config = config_path, .manifest = manifest_path, .result = result_path,
-        .rtc_offset = rtc_offset_text,
+        .rtc_clock = rtc_clock_text,
         .window_width = gb_window_width_text, .window_height = gb_window_height_text,
         .keys = request->keys,
     };

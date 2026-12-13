@@ -12,7 +12,7 @@ typedef struct IntegralGbMobileLaunch {
     const char *adapter_config;
     const char *manifest;
     const char *result;
-    const char *rtc_offset;
+    const char *rtc_clock;
     const char *window_width;
     const char *window_height;
     const IntegralConfigKeys *keys;

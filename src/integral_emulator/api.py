@@ -277,11 +277,11 @@ class LeagueApplication:
             "INTEGRAL_EMULATOR_ALLOW_SELF_REGISTRATION", False
         )
         self.client_version_check_enabled = environment_boolean(
-            "INTEGRAL_EMULATOR_CLIENT_VERSION_CHECK_ENABLED", False
+            "INTEGRAL_EMULATOR_CLIENT_VERSION_CHECK_ENABLED", True
         )
         self.allowed_client_versions = frozenset(
             item.strip() for item in os.environ.get(
-                "INTEGRAL_EMULATOR_ALLOWED_CLIENT_VERSIONS", ""
+                "INTEGRAL_EMULATOR_ALLOWED_CLIENT_VERSIONS", "0.5.0-beta"
             ).split(",") if item.strip()
         )
         self.allow_user_initial_save_import = environment_boolean(
@@ -327,7 +327,7 @@ class LeagueApplication:
         self.admin_base_path = f"{self.public_base_path}/admin"
         self.gb_runtime_fixed_host_runtime_build_id = os.environ.get(
             "INTEGRAL_EMULATOR_GB_RUNTIME_FIXED_HOST_RUNTIME_BUILD_ID",
-            "integral-gb-runtime-fixed-host-v2",
+            "integral-gb-runtime-fixed-host-utc-v1",
         ).strip()
         if not self.gb_runtime_fixed_host_runtime_build_id:
             raise ValidationError("invalid fixed Host runtime build id")
@@ -616,6 +616,8 @@ class LeagueApplication:
         server_id = self.default_server_id
         if bearer_token:
             session_token, user = self.auth.require_identity(bearer_token)
+            if self.client_version_check_enabled and not bearer_token.startswith("token_rtc1_"):
+                raise ClientVersionNotAllowedError("UPDATE CLIENT AND LOGIN AGAIN")
             server_id = self.normalize_server_id(session_token.server_id)
             session_id = hashlib.sha256(bearer_token.encode("utf-8")).hexdigest()
             auth_expires_at = session_token.expires_at
@@ -682,7 +684,12 @@ class LeagueApplication:
             }
         if method == "GET" and segments == ["time"]:
             now = datetime.now(timezone.utc)
-            return {"server_time": {"unix_time": int(now.timestamp()), "iso": now.isoformat()}}
+            return {"server_time": {
+                "unix_time": int(now.timestamp()),
+                "unix_time_us": int(now.timestamp() * 1_000_000),
+                "iso": now.isoformat(),
+                "rtc_policy": "utc-monotonic-v1",
+            }}
         if method == "POST" and segments == ["admin", "session"]:
             return self.create_admin_session(str(body.get("password", "")))
         if method == "POST" and segments == ["admin", "logout"]:
@@ -2949,9 +2956,10 @@ class LeagueApplication:
     def require_user(self, bearer_token: str | None):
         token = self.require_bearer_token(bearer_token)
         context = self.request_context
-        if context is not None and context.user is not None:
-            return context.user
-        return self.auth.require_user(token)
+        user = context.user if context is not None and context.user is not None else self.auth.require_user(token)
+        if self.client_version_check_enabled and not token.startswith("token_rtc1_"):
+            raise ClientVersionNotAllowedError("UPDATE CLIENT AND LOGIN AGAIN")
+        return user
 
     def require_bearer_token(self, bearer_token: str | None) -> str:
         if not bearer_token:
@@ -3243,7 +3251,7 @@ def create_handler(application: LeagueApplication) -> type[BaseHTTPRequestHandle
 
         @staticmethod
         def _sensitive_json_headers(path: str) -> tuple[tuple[str, str], ...]:
-            if re.fullmatch(r"/gb-runtime-fixed-host-sessions/[^/]+/runtime-snapshots", path):
+            if path == "/time" or re.fullmatch(r"/gb-runtime-fixed-host-sessions/[^/]+/runtime-snapshots", path):
                 return (
                     ("Cache-Control", "no-store"),
                     ("Pragma", "no-cache"),

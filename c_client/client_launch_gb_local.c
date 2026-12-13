@@ -139,11 +139,11 @@ void integral_gb_local_run(const IntegralGbLocalRequest *request)
         }
         sync_count++;
     }
-    char rtc_offset_text[32];
+    char rtc_clock_text[64];
     char ir_off_delay_text[16];
     snprintf(ir_off_delay_text, sizeof(ir_off_delay_text), "%u",
              integral_config_ir_off_delay(request->config_path));
-    if (!request->rtc(request->context, rtc_offset_text, sizeof(rtc_offset_text))) {
+    if (!request->rtc(request->context, rtc_clock_text, sizeof(rtc_clock_text))) {
         integral_api_stop_local_game(request->server, request->token, game_session_id, fencing_token, error, sizeof(error));
         return;
     }
@@ -158,7 +158,7 @@ void integral_gb_local_run(const IntegralGbLocalRequest *request)
         .rom1 = slot1.rom_path, .save1 = slot1_save_path,
         .rom2 = selected_slot2 ? slot2.rom_path : NULL,
         .save2 = slot2_save_path, .port = request->port,
-        .rtc_offset = rtc_offset_text,
+        .rtc_clock = rtc_clock_text,
         .ir_off_delay_ticks = ir_off_delay_text,
         .sgb = integral_config_sgb_enabled(request->config_path) ? "enable" : "disable",
         .window_width = gb_window_width_text, .window_height = gb_window_height_text,
@@ -196,8 +196,8 @@ void integral_gb_local_arguments(const IntegralGbLocalLaunch *launch,
     else {
         argv[n++] = "--self";
     }
-    argv[n++] = "--rtc-offset-seconds";
-    argv[n++] = launch->rtc_offset;
+    argv[n++] = "--rtc-clock";
+    argv[n++] = launch->rtc_clock;
     argv[n++] = "--display";
     argv[n++] = "--display-slots";
     argv[n++] = launch->rom2 ? "2" : "1";

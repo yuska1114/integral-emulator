@@ -20,7 +20,7 @@ class ReplacementTests(unittest.TestCase):
         self.users = []
         for name in ('replace_a', 'replace_b'):
             self.app.handle_request('POST', '/auth/register', {'username': name, 'password': 'test-password-123'})
-            login = self.app.handle_request('POST', '/auth/login', {'username': name, 'password': 'test-password-123'})
+            login = self.app.handle_request('POST', '/auth/login', {"client_version": "0.5.0-beta", 'username': name, 'password': 'test-password-123'})
             token = login['token']['token']
             user = self.app.require_user(token)
             self.users.append((user.id, token))

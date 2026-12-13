@@ -14,7 +14,7 @@
 void integral_gb_runtime_server_print_usage(const char *program)
 {
     printf("  --ir-off-delay-ticks 0..256: experimental SERVER2 IR release delay (default 32; 0 disables)\n");
-    printf("Usage: %s --rom1 PATH [--rom2 PATH] --save1 PATH [--save2 PATH] [--self] [--display-slots 1|2] [--slot1-keys SPEC] [--slot2-keys SPEC] [--fast-key KEY] [--screenshot-key KEY] [--escape-key KEY] [--turbo-hold-key KEY] [--reset-key KEY] [--speed 1|2|3|4] [--auto-a-frames N] [--auto-a-pulse N] [--slot1-macro TEXT] [--slot2-macro TEXT] [--macro-step-frames N] [--macro-press-frames N] [--macro-screenshots] [--dump-screenshot] [--lan-remote] [--lan-remote-port PORT] [--rtc-offset-minutes N] [--rtc-offset-seconds N] [--smoke-screenshot] [--bind ADDR] [--port PORT] [--frames N] [--display] [--scale auto|1|2|3|4|5|6] [--window-width N --window-height N] [--audio] [--no-audio] [--audio-max-ms N] [--no-skip-boot-rom] [--no-link] [--remote-input] [--remote-input-dual] [--auth-token TOKEN] [--slot1-auth-token TOKEN] [--slot2-auth-token TOKEN] [--slot1-auth-token-file PATH] [--slot2-auth-token-file PATH]\n", program);
+    printf("Usage: %s --rom1 PATH [--rom2 PATH] --save1 PATH [--save2 PATH] [--self] [--display-slots 1|2] [--slot1-keys SPEC] [--slot2-keys SPEC] [--fast-key KEY] [--screenshot-key KEY] [--escape-key KEY] [--turbo-hold-key KEY] [--reset-key KEY] [--speed 1|2|3|4] [--auto-a-frames N] [--auto-a-pulse N] [--slot1-macro TEXT] [--slot2-macro TEXT] [--macro-step-frames N] [--macro-press-frames N] [--macro-screenshots] [--dump-screenshot] [--lan-remote] [--lan-remote-port PORT] [--rtc-clock UTC_US:MONOTONIC_US|local] [--smoke-screenshot] [--bind ADDR] [--port PORT] [--frames N] [--display] [--scale auto|1|2|3|4|5|6] [--window-width N --window-height N] [--audio] [--no-audio] [--audio-max-ms N] [--no-skip-boot-rom] [--no-link] [--remote-input] [--remote-input-dual] [--auth-token TOKEN] [--slot1-auth-token TOKEN] [--slot2-auth-token TOKEN] [--slot1-auth-token-file PATH] [--slot2-auth-token-file PATH]\n", program);
 }
 
 static bool read_auth_token_file(const char *path, char *dest, size_t dest_size)
@@ -255,22 +255,8 @@ int integral_gb_runtime_server_parse_options(int argc, char **argv, ServerOption
         else if (strcmp(argv[i], "--dump-screenshot") == 0) {
             options->dump_screenshot = true;
         }
-        else if (strcmp(argv[i], "--rtc-offset-minutes") == 0 && i + 1 < argc) {
-            if (integral_gb_runtime_parse_int_range(argv[++i], -32768, 32767, &options->rtc_offset_minutes) != 0 ||
-                options->rtc_offset_minutes < -(24 * 60) ||
-                options->rtc_offset_minutes > 24 * 60) {
-                fprintf(stderr, "Invalid --rtc-offset-minutes value\n");
-                return -1;
-            }
-        }
-        else if (strcmp(argv[i], "--rtc-offset-seconds") == 0 && i + 1 < argc) {
-            char *end = NULL;
-            long long value = strtoll(argv[++i], &end, 10);
-            if (!end || *end != '\0' || value < -315360000LL || value > 315360000LL) {
-                fprintf(stderr, "Invalid --rtc-offset-seconds value\n");
-                return -1;
-            }
-            options->rtc_offset_seconds = (int64_t)value;
+        else if (strcmp(argv[i], "--rtc-clock") == 0 && i + 1 < argc) {
+            options->rtc_clock = argv[++i];
         }
         else if (strcmp(argv[i], "--smoke-screenshot") == 0) {
             options->smoke_screenshot = true;

@@ -60,7 +60,8 @@ export class RoomHost {
       if(!lock?.is_owner_auth_session||lock.link_session_id!==id||lock.game_run_id!==id||!lock.game_session_id||!Number.isSafeInteger(lock.fencing_token)||lock.fencing_token<1||!lock.save_bindings?.some(b=>b.save_id===m.host_save_id&&b.revision===m.host_base_revision))throw new Error('HostのGame Session Lockが一致しません。');
       saves=await validateSnapshots((await this.server.request('GET',this.path('runtime-snapshots'))).runtime_snapshots,this.session);
       if(this.closed)return;
-      await this.runtime.start({roms,saves,rtcTargetUnix:Math.floor(Date.now()/1000),irOffDelayTicks:this.options.irOffDelayTicks,sgbDisabled:!this.options.sgbEnabled});
+      await this.server.synchronizeClock();
+      await this.runtime.start({roms,saves,rtcTargetUnix:Math.floor(this.server.clock.nowUS()/1000000),irOffDelayTicks:this.options.irOffDelayTicks,sgbDisabled:!this.options.sgbEnabled});
       if(this.closed){await this.runtime.close();return;}
       this.coreReady=true;await this.connect(false);
     }catch(error){
@@ -107,6 +108,15 @@ export class RoomHost {
   pause(){this.running=false;clearTimeout(this.tick);this.tick=0;this.remoteButtons=0;this.pendingInput=null;this.media.clearAudio();this.encoder.close();}
   resume(){
     if(this.closed||this.terminal||this.finishing||document.hidden||!this.coreReady||this.running)return;
+    if(this.resuming){this.resumeRequested=true;return;}
+    this.resuming=true;
+    const ws=this.ws;
+    void this.server.synchronizeClock().then(()=>{
+      if(this.ws===ws)this.resumeSynchronized();
+    }).catch(error=>this.fail(error)).finally(()=>{this.resuming=false;if(this.resumeRequested){this.resumeRequested=false;this.resume();}});
+  }
+  resumeSynchronized(){
+    if(this.closed||this.terminal||this.finishing||document.hidden||!this.coreReady||this.running)return;
     if(this.metrics.frames>0)this.metrics.reconnects++;
     clearTimeout(this.deadlineTimer);this.recoveryDeadline=0;this.pause();this.encoder.reset();this.running=true;this.nextFrame=performance.now();this.onStatus('接続中');this.schedule();
   }
@@ -116,7 +126,7 @@ export class RoomHost {
     const ws=this.ws,epoch=this.encoder.epoch,ack=this.pendingInput;this.pendingInput=null;
     try{
       const started=performance.now();const buttons=performance.now()-this.inputAt>500?0:this.remoteButtons;
-      const output=await this.runtime.step(document.hidden?0:this.keys()&255,buttons);
+      const output=await this.runtime.step(document.hidden?0:this.keys()&255,buttons,Math.floor(this.server.clock.nowUS()/1000000));
       if(this.closed||!this.running||this.ws!==ws||this.encoder.epoch!==epoch)return;
       this.metrics.maxStepMs=Math.max(this.metrics.maxStepMs,performance.now()-started);this.metrics.frames=output.frame;this.metrics.lastRemoteButtons=buttons;if(buttons)this.metrics.remoteNonNeutralFrames++;
       // Supply audio before display/encode. No VSync or encoder.flush in core pacing.
@@ -146,7 +156,7 @@ export class RoomHost {
       // Drain the single in-flight step before capturing both final states.
       while(this.stepping)await new Promise(r=>setTimeout(r,1));
       if(!this.finishResult){
-        this.finishResult=await this.runtime.finish();this.coreReady=false;
+        this.finishResult=await this.runtime.finish(Math.floor(this.server.clock.nowUS()/1000000));this.coreReady=false;
         const {report:r,candidates:c}=this.finishResult;
         if(!Number.isSafeInteger(r.frame)||r.frame<1||!/^[a-f0-9]{64}$/.test(r.terminalDigest)||r.terminalDigest==='0'.repeat(64)||c.length!==2)throw new Error('Hostの終了候補が不正です。');
         for(let i=0;i<2;i++)if(!(c[i] instanceof Uint8Array)||(this.session.manifest.save_policy==='commit_pair'&&!c[i].length)||c[i].length>2097152||c[i].length!==r.saveSizes[i]||await digest(c[i])!==r.saveHashes[i])throw new Error('終了SAVのサイズ・SHA-256が一致しません。');

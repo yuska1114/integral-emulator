@@ -29,7 +29,6 @@ bool integral_gb_runtime_fixed_host_child_runtime_start(
         .host_save_size = pair.host_size,
         .remote_save = pair.remote_data,
         .remote_save_size = pair.remote_size,
-        .rtc_offset_seconds = config->rtc_offset_seconds,
         .rtc_target_unix = config->rtc_target_unix,
         .sgb_disabled = config->sgb_disabled,
         .preserve_both_audio = true,

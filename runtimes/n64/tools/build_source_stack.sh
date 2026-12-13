@@ -161,6 +161,7 @@ apply_patch_once "$core_build" "$project_root/patches/mupen64plus-core-transferp
 apply_patch_once "$core_build" "$project_root/patches/mupen64plus-core-transferpak-zero-read.patch"
 apply_patch_once "$core_build" "$project_root/patches/mupen64plus-core-audio-pacing.patch"
 apply_patch_once "$core_build" "$project_root/patches/mupen64plus-core-reset-confirmation.patch"
+apply_patch_once "$core_build" "$project_root/patches/mupen64plus-core-real-time-rtc.patch"
 apply_patch_once "$core_build" "$project_root/patches/mupen64plus-core-integral-change-notices.patch"
 cp "$project_root/../common/n64_transfer_memory.h" "$core_build/src/backends/integral_transfer_memory.h"
 cp "$project_root/../common/screenshot_path.h" "$core_build/src/main/integral_screenshot_path.h"
@@ -180,11 +181,13 @@ make -C "$core_build/projects/unix" \
     INSTALL_STRIP_FLAG= \
     install
 # Check the installed public ABI, not just compilation of the patched source.
-case $(uname -s) in
-    Darwin) nm -gU "$prefix/lib/libmupen64plus.dylib" | grep -q ' _IntegralSetTransferPakMemory$' ;;
-    Linux) nm -D --defined-only "$prefix/lib/libmupen64plus.so.2.0.0" | grep -q ' IntegralSetTransferPakMemory$' ;;
-    MINGW*|MSYS*|CYGWIN*) objdump -p "$prefix/lib/mupen64plus.dll" | grep -q 'IntegralSetTransferPakMemory' ;;
-esac
+for rtc_symbol in IntegralSetTransferPakMemory IntegralRTCPolicy; do
+    case $(uname -s) in
+        Darwin) nm -gU "$prefix/lib/libmupen64plus.dylib" | grep -q " _$rtc_symbol\$" ;;
+        Linux) nm -D --defined-only "$prefix/lib/libmupen64plus.so.2.0.0" | grep -q " $rtc_symbol\$" ;;
+        MINGW*|MSYS*|CYGWIN*) objdump -p "$prefix/lib/mupen64plus.dll" | grep -q "$rtc_symbol" ;;
+    esac
+done
 if [ "$(uname -s)" = "Darwin" ]; then
     # UI Console checks this app-bundle-style location before honoring the
     # explicit core path. Point it at the same project-local core to avoid a

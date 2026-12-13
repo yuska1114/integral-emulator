@@ -167,6 +167,10 @@ class ThirdPartyLockTests(unittest.TestCase):
                     )
                 }
                 for target in targets:
+                    if not (source / target).exists():
+                        # Newly introduced files have no upstream header.
+                        self.assertIn("SPDX-License-Identifier:", (result_tree / target).read_text(encoding="utf-8"))
+                        continue
                     original = (source / target).read_text(encoding="utf-8")
                     applied = (result_tree / target).read_text(encoding="utf-8")
                     self.assertTrue(applied.startswith("/*\n * Integral Emulator modification notice ("), target)

@@ -174,7 +174,7 @@ int main(int argc, char **argv)
         integral_gb_runtime_link_snapshot_free(&snapshot);
         integral_gb_runtime_link_engine_free(&engine);
 
-        config.rtc_offset_seconds = 1u;
+        config.rtc_target_unix = 1u;
         CHECK(integral_gb_runtime_link_engine_init(&engine, &config) != 0);
     }
 

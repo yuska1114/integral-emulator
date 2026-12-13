@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
+#include "../../common/rtc_clock.h"
 #include <errno.h>
 #include <limits.h>
 #include <stdbool.h>
@@ -48,6 +49,7 @@
 
 typedef struct Options {
     const char *rom_path;
+    const char *rtc_clock;
     const char *core_path;
     const char *config_dir;
     const char *data_dir;
@@ -88,6 +90,7 @@ typedef struct CoreApi {
     ptr_CoreAttachPlugin attach_plugin;
     ptr_CoreDetachPlugin detach_plugin;
     ptr_CoreDoCommand do_command;
+    const char * (CALL *rtc_policy)(void);
     ptr_ConfigOpenSection config_open_section;
     ptr_ConfigSetParameter config_set_parameter;
     ptr_ConfigSaveFile config_save_file;
@@ -275,7 +278,10 @@ static bool parse_options(int argc, char **argv, Options *options)
             options->verbose_log = true;
             continue;
         }
-        if (strcmp(argv[i], "--rom") == 0) {
+        if (strcmp(argv[i], "--rtc-clock") == 0 && i + 1 < argc) {
+            options->rtc_clock = argv[++i];
+        }
+        else if (strcmp(argv[i], "--rom") == 0) {
             if (!require_value(argc, argv, &i, &options->rom_path)) return false;
         }
         else if (strcmp(argv[i], "--core") == 0) {
@@ -619,6 +625,10 @@ static bool load_core(Frontend *frontend)
 
 #define LOAD_CORE(member, symbol) \
     if (!load_core_symbol(core, symbol, &core->member, sizeof(core->member))) return false
+    LOAD_CORE(rtc_policy, "IntegralRTCPolicy");
+    if (strcmp(core->rtc_policy(), INTEGRAL_RTC_POLICY)) {
+        fprintf(stderr, "N64 Runtime: unsupported core RTC policy\n"); return false;
+    }
     LOAD_CORE(get_version, "PluginGetVersion");
     LOAD_CORE(get_api_versions, "CoreGetAPIVersions");
     LOAD_CORE(error_message, "CoreErrorMessage");
@@ -1351,6 +1361,7 @@ int main(int argc, char **argv)
         print_usage(argv[0]);
         return 1;
     }
+    if (options.rtc_clock && !integral_rtc_set_process_anchor(options.rtc_clock)) return 1;
     g_verbose_log_enabled = options.verbose_log;
     initialize_frontend(&frontend, &options);
     result = run_frontend(&frontend);

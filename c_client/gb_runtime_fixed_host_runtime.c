@@ -33,6 +33,11 @@ int integral_gb_runtime_fixed_host_runtime_init(
         zero_input_saves(config);
         return -1;
     }
+    uint64_t start_utc = config->rtc_target_unix;
+    if (getenv("INTEGRAL_RTC_CLOCK")) {
+        start_utc = integral_rtc_now_seconds(NULL);
+        if (!start_utc) { zero_input_saves(config); return -1; }
+    }
     IntegralGBRuntimeLinkEngineConfig engine_config = {
         .rom_a = config->host_rom_path,
         .rom_b = config->remote_rom_path,
@@ -41,8 +46,7 @@ int integral_gb_runtime_fixed_host_runtime_init(
         .save_b = config->remote_save,
         .save_b_size = config->remote_save_size,
         .display_role = 0,
-        .rtc_offset_seconds = config->rtc_offset_seconds,
-        .rtc_target_unix = config->rtc_target_unix,
+        .rtc_target_unix = start_utc,
         .ir_off_delay_ticks = config->ir_off_delay_ticks,
         .sgb_disabled = config->sgb_disabled,
         .preserve_both_audio = config->preserve_both_audio,
@@ -54,6 +58,12 @@ int integral_gb_runtime_fixed_host_runtime_init(
         memset(runtime, 0, sizeof(*runtime));
         return -1;
     }
+    if (getenv("INTEGRAL_RTC_CLOCK")) {
+        runtime->clock = *integral_rtc_process_clock();
+    } else if (config->rtc_target_unix) {
+        uint64_t mono = integral_rtc_monotonic_us();
+        if (!integral_rtc_clock_sample(&runtime->clock, config->rtc_target_unix * 1000000, mono, mono)) return -1;
+    }
     runtime->initialized = true;
     return 0;
 }
@@ -64,6 +74,8 @@ int integral_gb_runtime_fixed_host_runtime_run_frame(
     uint8_t remote_buttons)
 {
     if (!runtime || !runtime->initialized) return -1;
+    if (runtime->clock.initialized && integral_gb_runtime_link_engine_set_time(&runtime->engine,
+            integral_rtc_now_seconds(&runtime->clock))) return -1;
     return integral_gb_runtime_link_engine_run_frame(
         &runtime->engine, host_buttons, remote_buttons);
 }

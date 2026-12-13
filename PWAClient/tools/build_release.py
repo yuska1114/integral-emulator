@@ -6,10 +6,10 @@ from datetime import datetime,timezone
 from pathlib import Path
 from urllib.parse import urlsplit
 from release import sha,encoded,cache_id,verify
-from version import synchronize,next_patch
+from version import synchronize,validate_release_version
 
 PWA=Path(__file__).resolve().parents[1]
-def build(output,previous=None,origin='https://kanachan.mydns.jp',public_path='/integral_emulator_pwa/',api_base='/WAKABA/',gateway_path='/WAKABA/gb-room-relay',root=PWA):
+def build(output,previous=None,origin='https://kanachan.mydns.jp',public_path='/integral_emulator_pwa/',api_base='/WAKABA/',gateway_path='/WAKABA/gb-room-relay',root=PWA,remove_assets=()):
     synchronize(root,check=True)
     url=urlsplit(origin)
     if url.scheme not in ('https','http') or url.username or url.password or url.path or url.query or url.fragment or (url.scheme=='http' and url.hostname not in ('localhost','127.0.0.1','::1')):raise ValueError('invalid public origin')
@@ -18,7 +18,9 @@ def build(output,previous=None,origin='https://kanachan.mydns.jp',public_path='/
     if not public_path.endswith('/'):raise ValueError('public path must end in /')
     package=json.loads((root/'package.json').read_text());version=package['version']
     prior=json.loads(previous.read_text()) if previous else {};old_version=prior.get('pwa_version')
-    if old_version and version!=next_patch(old_version):raise ValueError('increment PWA patch version once before publishing')
+    validate_release_version(version,old_version)
+    removed=set(prior.get('assets',{}))-set(json.loads((root/'public-assets.json').read_text()))
+    if set(remove_assets)!=removed:raise ValueError('asset removal requires explicit migration listing exactly the retired assets')
     output.mkdir(parents=True,exist_ok=False);stamp=datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')
     name=f'INTEGRAL_PWA_{version}_{stamp}_SOURCE.zip';source_url=origin+public_path+'source/'+name
     files={};modes={}
@@ -54,6 +56,7 @@ def build(output,previous=None,origin='https://kanachan.mydns.jp',public_path='/
         z.writestr('PWA_SOURCE.json',encoded(source_meta))
     payload={**{'site/'+n:files['PWAClient/'+n] for n in assets},'source/'+name:buffer.getvalue(),**{n:files['PWAClient/tools/'+n] for n in ('deploy.py','release.py')}}
     manifest={'schema':'integral-pwa-release-v2','pwa_version':version,'snapshot':stamp,'origin':origin,'public_path':public_path,'api_base':api_base,'gateway_path':gateway_path,'source_name':name,'source_url':source_url,'pwa_cache':cache,'previous_version':old_version,'previous_assets':prior.get('assets',{}),'assets':{n:sha(files['PWAClient/'+n]) for n in assets},'files':{n:sha(b) for n,b in sorted(payload.items())}}
+    if removed:manifest['removed_assets']={n:prior['assets'][n] for n in sorted(removed)}
     raw=encoded(manifest);digest=sha(raw);payload['PWA_RELEASE.json']=raw
     bundle=output/'pwa-release';bundle.mkdir()
     for n,b in payload.items():p=bundle/n;p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(b)
@@ -65,4 +68,4 @@ def build(output,previous=None,origin='https://kanachan.mydns.jp',public_path='/
     result={'archive':str(archive),'archive_sha256':sha(archive.read_bytes()),'manifest_sha256':digest,'pwa_version':version,'pwa_cache':cache,'snapshot':stamp,'assets':len(assets),'source_files':len(files)}
     (output/'build.json').write_bytes(encoded(result));return result
 if __name__=='__main__':
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--output',type=Path,required=True);p.add_argument('--previous',type=Path);p.add_argument('--origin',default='https://kanachan.mydns.jp');a=p.parse_args();print(json.dumps(build(a.output,a.previous,a.origin),indent=2))
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--output',type=Path,required=True);p.add_argument('--previous',type=Path);p.add_argument('--origin',default='https://kanachan.mydns.jp');p.add_argument('--remove-asset',action='append',default=[]);a=p.parse_args();print(json.dumps(build(a.output,a.previous,a.origin,remove_assets=a.remove_asset),indent=2))

@@ -864,6 +864,7 @@ static void write_mbc(GB_gameboy_t *gb, uint16_t addr, uint8_t value)
                     gb->mbc3.rtc_mapped = value & 8;
                     break;
                 case 0x6000: case 0x7000:
+                    GB_rtc_sync(gb);
                     memcpy(&gb->rtc_latched, &gb->rtc_real, sizeof(gb->rtc_real));
                     gb->battery_dirty = true;
                     break;
@@ -976,7 +977,8 @@ static void write_mbc(GB_gameboy_t *gb, uint16_t addr, uint8_t value)
                             gb->tpp1.mode = value;
                             break;
                         case 0x10:
-                            memcpy(&gb->rtc_latched, &gb->rtc_real, sizeof(gb->rtc_real));
+                            GB_rtc_sync(gb);
+                    memcpy(&gb->rtc_latched, &gb->rtc_real, sizeof(gb->rtc_real));
                             gb->battery_dirty = true;
                             break;
                         case 0x11: {
@@ -1276,11 +1278,14 @@ static void write_mbc_ram(GB_gameboy_t *gb, uint16_t addr, uint8_t value)
     }
 
     if (gb->cartridge_type->has_rtc && gb->mbc3.rtc_mapped) {
+        GB_rtc_sync(gb);
         if (gb->mbc_ram_bank <= 4) {
             if (gb->mbc_ram_bank == 0) {
                 gb->rtc_cycles = 0;
+                if (gb->rtc_clock_callback) gb->last_rtc_second = GB_rtc_now(gb);
             }
             gb->rtc_real.data[gb->mbc_ram_bank] = value;
+            gb->battery_dirty = true;
         }
         return;
     }

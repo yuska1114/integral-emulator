@@ -55,9 +55,15 @@ export class Emulator {
       this.module._free(pointer);
     }
   }
+  updateClock() {
+    if (!this.clock || this.module._integral_set_rtc_time?.(this.clock()) !== 0)
+      throw new Error("RTCの時刻供給に失敗しました。最新版へ更新して時刻を同期してください。");
+  }
   load(rom, save) {
     this.pause();
     this.ready = false;
+    this.module._integral_close();
+    this.updateClock();
     const options = gbRuntimeOptions(this.options);
     if (this.module._integral_configure(Number(options.sgbEnabled), options.irOffDelayTicks) !== 0) throw new Error("GB設定を適用できません。");
     const size = this.withBuffer(rom, pointer => this.module._integral_load(pointer, rom.length, this.audio?.sampleRate || 48000));
@@ -105,6 +111,7 @@ export class Emulator {
     this.onGeometry?.();
   }
   save(slot = 0) {
+    this.updateClock();
     const size = this.module._integral_save_size_for(slot);
     if (size < 0) throw new Error("ゲームが読み込まれていません。");
     return this.withBuffer(new Uint8Array(size), pointer => {
@@ -114,6 +121,7 @@ export class Emulator {
   }
   reset() {
     this.pause();
+    this.updateClock();
     if (!this.ready || this.module._integral_reset() !== 0) throw new Error("ゲームをリセットできませんでした。");
     this.audioPhase = 0;
     this.lastSpeed = undefined;
@@ -122,6 +130,7 @@ export class Emulator {
   }
   resume() {
     if (!this.ready || this.running) return;
+    this.updateClock();
     // A new node has its own port and queue: packets from before the pause
     // cannot enter this playback, even if the audio thread was suspended.
     this.output = new AudioWorkletNode(this.audio, "integral-audio", {outputChannelCount: [2]});
@@ -143,6 +152,7 @@ export class Emulator {
       }
       let frames = 0;
       while (performance.now() >= this.deadline && frames < 4 * speed) {
+        this.updateClock();
         const mask=this.keys();
         const elapsed=this.step(mask);
         if (!(elapsed > 0)) throw new Error("GBの実行が停止しました。");

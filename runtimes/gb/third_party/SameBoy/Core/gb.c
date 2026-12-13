@@ -817,7 +817,7 @@ static void fill_tpp1_save_data(GB_gameboy_t *gb, tpp1_rtc_save_t *data)
     data->version = BE16(0x100);
     data->mr4 = gb->tpp1_mr4;
     data->reserved = 0;
-    data->last_rtc_second = LE64(time(NULL));
+    data->last_rtc_second = LE64(gb->last_rtc_second);
     unrolled for (unsigned i = 4; i--;) {
         data->rtc_data[i] = gb->rtc_real.data[i ^ 3];
     }
@@ -845,6 +845,9 @@ int GB_save_battery_size(GB_gameboy_t *gb)
 int GB_save_battery_to_buffer(GB_gameboy_t *gb, uint8_t *buffer, size_t size)
 {
     GB_ASSERT_NOT_RUNNING_OTHER_THREAD(gb)
+
+    GB_rtc_sync(gb);
+    if (gb->rtc_clock_error) return EINVAL;
 
     if (!gb->cartridge_type->has_battery) return 0; // Nothing to save.
     if (gb->cartridge_type->mbc_type == GB_TPP1 && !(gb->rom[0x153] & 8)) return 0; // Nothing to save.
@@ -885,7 +888,7 @@ int GB_save_battery_to_buffer(GB_gameboy_t *gb, uint8_t *buffer, size_t size)
         rtc_save.vba64.rtc_latched.hours = gb->rtc_latched.hours;
         rtc_save.vba64.rtc_latched.days = gb->rtc_latched.days;
         rtc_save.vba64.rtc_latched.high = gb->rtc_latched.high;
-        rtc_save.vba64.last_rtc_second = LE64(time(NULL));
+        rtc_save.vba64.last_rtc_second = LE64(gb->last_rtc_second);
         memcpy(buffer + gb->mbc_ram_size, &rtc_save.vba64, sizeof(rtc_save.vba64));
     }
 
@@ -895,6 +898,9 @@ int GB_save_battery_to_buffer(GB_gameboy_t *gb, uint8_t *buffer, size_t size)
 int GB_save_battery(GB_gameboy_t *gb, const char *path)
 {
     GB_ASSERT_NOT_RUNNING_OTHER_THREAD(gb)
+
+    GB_rtc_sync(gb);
+    if (gb->rtc_clock_error) return EINVAL;
 
     if (!gb->cartridge_type->has_battery) return 0; // Nothing to save.
     if (gb->cartridge_type->mbc_type == GB_TPP1 && !(gb->rom[0x153] & 8)) return 0; // Nothing to save.
@@ -945,7 +951,7 @@ int GB_save_battery(GB_gameboy_t *gb, const char *path)
         rtc_save.vba64.rtc_latched.hours = gb->rtc_latched.hours;
         rtc_save.vba64.rtc_latched.days = gb->rtc_latched.days;
         rtc_save.vba64.rtc_latched.high = gb->rtc_latched.high;
-        rtc_save.vba64.last_rtc_second = LE64(time(NULL));
+        rtc_save.vba64.last_rtc_second = LE64(gb->last_rtc_second);
         if (fwrite(&rtc_save.vba64, 1, sizeof(rtc_save.vba64), f) != sizeof(rtc_save.vba64)) {
             fclose(f);
             return EIO;
@@ -955,59 +961,6 @@ int GB_save_battery(GB_gameboy_t *gb, const char *path)
 
     fclose(f);
     return 0;
-}
-
-static void rewind_mbc3_rtc_seconds(GB_gameboy_t *gb, uint64_t seconds)
-{
-    while (seconds--) {
-        if (gb->rtc_real.seconds-- != 0) continue;
-        gb->rtc_real.seconds = 59;
-        if (gb->rtc_real.minutes-- != 0) continue;
-        gb->rtc_real.minutes = 59;
-        if (gb->rtc_real.hours-- != 0) continue;
-        gb->rtc_real.hours = 23;
-        if (gb->rtc_real.days-- != 0) continue;
-        gb->rtc_real.days = 0xFF;
-        gb->rtc_real.high ^= 1;
-    }
-}
-
-static void rewind_huc3_rtc_seconds(GB_gameboy_t *gb, uint64_t seconds)
-{
-    uint64_t minutes = seconds / 60;
-    while (minutes--) {
-        if (gb->huc3.minutes-- != 0) continue;
-        gb->huc3.minutes = 60 * 24 - 1;
-        if (gb->huc3.days != 0) {
-            gb->huc3.days--;
-        }
-    }
-}
-
-int GB_apply_rtc_offset(GB_gameboy_t *gb, int64_t offset_seconds)
-{
-    GB_ASSERT_NOT_RUNNING_OTHER_THREAD(gb)
-
-    if (!gb->cartridge_type ||
-        (gb->cartridge_type->mbc_type != GB_HUC3 && !gb->cartridge_type->has_rtc) ||
-        offset_seconds == 0) {
-        return 0;
-    }
-
-    uint64_t now = (uint64_t)time(NULL);
-    if (offset_seconds > 0) {
-        GB_rtc_set_time(gb, gb->last_rtc_second + (uint64_t)offset_seconds);
-    }
-    else if (gb->cartridge_type->mbc_type == GB_HUC3) {
-        uint64_t seconds = (uint64_t)-offset_seconds;
-        rewind_huc3_rtc_seconds(gb, seconds);
-    }
-    else {
-        uint64_t seconds = (uint64_t)-offset_seconds;
-        rewind_mbc3_rtc_seconds(gb, seconds);
-    }
-    gb->last_rtc_second = now;
-    return 1;
 }
 
 static void load_tpp1_save_data(GB_gameboy_t *gb, const tpp1_rtc_save_t *data)
@@ -1036,7 +989,7 @@ void GB_load_battery_from_buffer(GB_gameboy_t *gb, const uint8_t *buffer, size_t
         
         load_tpp1_save_data(gb, &rtc_save);
         
-        if (gb->last_rtc_second > time(NULL)) {
+        if (gb->last_rtc_second > GB_rtc_now(gb)) {
             /* We must reset RTC here, or it will not advance. */
             goto reset_rtc;
         }
@@ -1055,7 +1008,7 @@ void GB_load_battery_from_buffer(GB_gameboy_t *gb, const uint8_t *buffer, size_t
         gb->huc3.alarm_minutes = LE16(rtc_save.alarm_minutes);
         gb->huc3.alarm_days = LE16(rtc_save.alarm_days);
         gb->huc3.alarm_enabled = rtc_save.alarm_enabled;
-        if (gb->last_rtc_second > time(NULL)) {
+        if (gb->last_rtc_second > GB_rtc_now(gb)) {
             /* We must reset RTC here, or it will not advance. */
             goto reset_rtc;
         }
@@ -1102,7 +1055,7 @@ void GB_load_battery_from_buffer(GB_gameboy_t *gb, const uint8_t *buffer, size_t
         default:
             goto reset_rtc;
     }
-    if (gb->last_rtc_second > time(NULL)) {
+    if (gb->last_rtc_second > GB_rtc_now(gb)) {
         /* We must reset RTC here, or it will not advance. */
         goto reset_rtc;
     }
@@ -1112,11 +1065,15 @@ void GB_load_battery_from_buffer(GB_gameboy_t *gb, const uint8_t *buffer, size_t
                                             really RTC data. */
         goto reset_rtc;
     }
-    GB_rtc_set_time(gb, time(NULL));
+    GB_rtc_set_time(gb, GB_rtc_now(gb));
     goto exit;
     
 reset_rtc:
-    gb->last_rtc_second = time(NULL);
+    if (gb->rtc_clock_callback && (gb->cartridge_type->has_rtc || gb->cartridge_type->mbc_type == GB_HUC3)) {
+        gb->rtc_clock_error = true;
+        goto exit;
+    }
+    gb->last_rtc_second = GB_rtc_now(gb);
     gb->rtc_real.high |= 0x80; /* This gives the game a hint that the clock should be reset. */
     if (gb->cartridge_type->mbc_type == GB_HUC3) {
         gb->huc3.days = 0xFFFF;
@@ -1149,7 +1106,7 @@ int GB_load_battery(GB_gameboy_t *gb, const char *path)
         
         load_tpp1_save_data(gb, &rtc_save);
         
-        if (gb->last_rtc_second > time(NULL)) {
+        if (gb->last_rtc_second > GB_rtc_now(gb)) {
             /* We must reset RTC here, or it will not advance. */
             goto reset_rtc;
         }
@@ -1168,7 +1125,7 @@ int GB_load_battery(GB_gameboy_t *gb, const char *path)
         gb->huc3.alarm_days = LE16(rtc_save.alarm_days);
         gb->huc3.alarm_enabled = rtc_save.alarm_enabled;
 
-        if (gb->last_rtc_second > time(NULL)) {
+        if (gb->last_rtc_second > GB_rtc_now(gb)) {
             /* We must reset RTC here, or it will not advance. */
             goto reset_rtc;
         }
@@ -1214,7 +1171,7 @@ int GB_load_battery(GB_gameboy_t *gb, const char *path)
         default:
             goto reset_rtc;
     }
-    if (gb->last_rtc_second > time(NULL)) {
+    if (gb->last_rtc_second > GB_rtc_now(gb)) {
         /* We must reset RTC here, or it will not advance. */
         goto reset_rtc;
     }
@@ -1224,11 +1181,15 @@ int GB_load_battery(GB_gameboy_t *gb, const char *path)
                                             really RTC data. */
         goto reset_rtc;
     }
-    GB_rtc_set_time(gb, time(NULL));
+    GB_rtc_set_time(gb, GB_rtc_now(gb));
     goto exit;
     
 reset_rtc:
-    gb->last_rtc_second = time(NULL);
+    if (gb->rtc_clock_callback && (gb->cartridge_type->has_rtc || gb->cartridge_type->mbc_type == GB_HUC3)) {
+        gb->rtc_clock_error = true;
+        goto exit;
+    }
+    gb->last_rtc_second = GB_rtc_now(gb);
     gb->rtc_real.high |= 0x80; /* This gives the game a hint that the clock should be reset. */
     if (gb->cartridge_type->mbc_type == GB_HUC3) {
         gb->huc3.days = 0xFFFF;
@@ -1237,7 +1198,7 @@ reset_rtc:
     }
 exit:
     fclose(f);
-    return 0;
+    return gb->rtc_clock_error ? EINVAL : 0;
 }
 
 unsigned GB_run(GB_gameboy_t *gb)
@@ -1744,6 +1705,7 @@ static void request_boot_rom(GB_gameboy_t *gb)
 
 static void GB_reset_internal(GB_gameboy_t *gb, bool quick)
 {
+    GB_rtc_sync(gb);
     struct {
         uint8_t hram[sizeof(gb->hram)];
         uint8_t background_palettes_data[sizeof(gb->background_palettes_data)];
@@ -1777,7 +1739,7 @@ static void GB_reset_internal(GB_gameboy_t *gb, bool quick)
     
     GB_reset_mbc(gb);
     
-    gb->last_rtc_second = time(NULL);
+    if (!gb->last_rtc_second) gb->last_rtc_second = GB_rtc_now(gb);
     gb->cgb_ram_bank = 1;
     gb->io_registers[GB_IO_JOYP] = 0xCF;
     gb->mbc_ram_size = mbc_ram_size;
@@ -2055,7 +2017,7 @@ unsigned GB_time_to_alarm(GB_gameboy_t *gb)
     if (gb->cartridge_type->mbc_type != GB_HUC3) return 0;
     if (!gb->huc3.alarm_enabled) return 0;
     if (!(gb->huc3.alarm_days & 0x2000)) return 0;
-    unsigned current_time = (gb->huc3.days & 0x1FFF) * 24 * 60 * 60 + gb->huc3.minutes * 60 + (time(NULL) % 60);
+    unsigned current_time = (gb->huc3.days & 0x1FFF) * 24 * 60 * 60 + gb->huc3.minutes * 60 + (GB_rtc_now(gb) % 60);
     unsigned alarm_time = (gb->huc3.alarm_days & 0x1FFF) * 24 * 60 * 60 + gb->huc3.alarm_minutes * 60;
     if (current_time > alarm_time) return 0;
     return alarm_time - current_time;

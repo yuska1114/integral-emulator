@@ -14,7 +14,10 @@ def validate_release_version(version,previous=None):
     next_patch(version)
     if previous=='0.4.0-beta':
         if version!='0.1.0':raise ValueError('initial independent PWA version must be 0.1.0')
-    elif previous and version!=next_patch(previous):raise ValueError('increment the PWA patch version before deployment')
+    elif previous:
+        major,minor,patch=map(int,previous.split('.'))
+        allowed={next_patch(previous),f'{major}.{minor+1}.0',f'{major+1}.0.0'}
+        if version not in allowed:raise ValueError('increment to the next PWA patch, minor or major release before deployment')
 
 def synchronize(root,*,bump=False,check=False):
     package=json.loads((root/'package.json').read_text());version=package['version'];next_patch(version)

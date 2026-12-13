@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2026 yuska (GitHub: @yuska1114)
 // SPDX-License-Identifier: GPL-3.0-or-later
+import {ClockProvider} from "./clock.js";
 import {decode, digest} from "./storage.js";
 
 export class APIError extends Error {
@@ -18,14 +19,15 @@ export class Server {
     }
     this.baseURL = url.href.replace(/\/$/, "");
     this.token = token;
+    this.clock = new ClockProvider();
   }
-  async request(method, path, body) {
+  async request(method, path, body, {timeoutMS=15000}={}) {
     const headers = {Accept: "application/json"};
     if (this.token) headers.Authorization = `Bearer ${this.token}`;
     if (body !== undefined) headers["Content-Type"] = "application/json";
     const response = await fetch(this.baseURL + path, {
       method, headers, body: body === undefined ? undefined : JSON.stringify(body),
-      cache: "no-store", credentials: "omit", redirect: "error", signal: AbortSignal.timeout(15000),
+      cache: "no-store", credentials: "omit", redirect: "error", signal: AbortSignal.timeout(timeoutMS),
     });
     const payload = await response.json();
     if (!response.ok) throw new APIError(response.status, payload.error);
@@ -33,12 +35,24 @@ export class Server {
   }
   async login(username, password, serverID) {
     const result = await this.request("POST", "/auth/login", {
-      username, password, server_id: serverID, client_version: "0.4.0-beta",
+      username, password, server_id: serverID, client_version: "0.5.0-beta",
     });
     this.token = result.token.token;
+    await this.synchronizeClock();
     return result;
   }
-  me() { return this.request("GET", "/me"); }
+  async synchronizeClock({force=true}={}) {
+    if(!force&&this.clock.ready&&this.clock.healthy&&performance.now()-this.clockSyncedAt<60000)return this.clock;
+    try {
+      await this.clock.synchronize(() => this.request("GET", "/time", undefined, {timeoutMS:2000}));
+      this.clockSyncedAt=performance.now();return this.clock;
+    } catch(error) {
+      const transportFailure=error instanceof TypeError||['AbortError','TimeoutError'].includes(error.name)||error.status>=500;
+      if(!force&&transportFailure&&this.clock.ready&&this.clock.healthy){this.clock.nowUS();return this.clock;}
+      throw error;
+    }
+  }
+  async me() { await this.synchronizeClock(); return this.request("GET", "/me"); }
   slots() { return this.request("GET", "/rom-slots"); }
   applySlot(slot) { return this.request("POST", "/rom-slots/apply", {slots: [slot], confirm_delete_saves: true}); }
   async downloadSave(saveID) {

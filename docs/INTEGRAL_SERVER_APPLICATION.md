@@ -1,7 +1,7 @@
 # INTEGRAL EMULATOR サーバー運用手順書
 
 この文書は、独立アプリケーション版INTEGRAL EMULATORサーバーの導入と日常運用を説明します。
-サーバーのバージョンは`0.3.1-beta`です。
+サーバーのバージョンは`0.4.0-beta`です。
 
 サーバーはPython HTTP APIと、GB／N64 ROOM用のMedia Relayで構成されます。
 インターネットへの外部公開、リバースプロキシ、ファイアウォール、ドメイン等の
@@ -11,26 +11,26 @@
 
 Serverの配布・インストール・起動にPWAClientは不要です。Server配布物にPWA資材やWASMビルド用のCソースを含めず、install.shもPWAを配置しません。API・認証・ROOM・Media Relay・Gatewayの機能は従来どおりです。
 
-PWAは同じリポジトリの`PWAClient/`で独立してビルド・配信・更新します。公開先は`/integral_emulator_pwa/`です。wakabaでは旧`/WAKABA/pwa/`をWeb配信設定で404にし、転送しません。互換用のPython配信helperは変更しませんが、PWA資材がないServer単独構成でも通常のAPIは起動します。PWA配信や更新権限はServerインストーラーの管理対象ではありません。[PWAの専用手順](../PWAClient/README.md)を参照してください。
+PWAは同じリポジトリの`PWAClient/`で独立してビルド・配信・更新します。互換用のPython配信helperは変更しませんが、PWA資材がないServer単独構成でも通常のAPIは起動します。PWAの公開先・配信設定・更新権限はServerインストーラーの管理対象ではありません。PWAを導入する場合は、別途PWA配布物の手順に従ってください。
 
 ## クライアント版の照合
 
-`integral-server.env`で設定します。既定では無効で、バージョン未送信のClientも接続できます。
+`integral-server.env`で設定します。Server 0.4.0-betaから既定で有効です。設定による無効化は引き続き可能です。
 
 ```dotenv
-INTEGRAL_EMULATOR_CLIENT_VERSION_CHECK_ENABLED=0
-INTEGRAL_EMULATOR_ALLOWED_CLIENT_VERSIONS=0.4.0-beta
+INTEGRAL_EMULATOR_CLIENT_VERSION_CHECK_ENABLED=1
+INTEGRAL_EMULATOR_ALLOWED_CLIENT_VERSIONS=0.5.0-beta
 ```
 
 照合する場合は前者を`1`にし、後者へ許可する機械判定値をカンマ区切りで記載して
-`sudo integral-server restart`を実行します。例：`0.3.0-beta,0.4.0-beta`。
-現行C Clientは画面表記・機械判定値ともに`0.4.0-beta`を使用します。
+`sudo integral-server restart`を実行します。例：`0.5.0-beta`。
+現行C ClientとPWAの機械判定値は`0.5.0-beta`です。0.4.2以前は既定で拒否します。
 大文字・小文字や接頭辞を含め完全一致で比較し、範囲指定やワイルドカードは使えません。
 有効時にリストが空なら全版を拒否します。照合無効時にはリストを適用しません。
 
 未送信・不一致はHTTP 426と`client_version_not_allowed`を返し、Clientには
 `ASK SERVER ADMIN FOR SUPPORTED VERSION`を表示します。利用者には対応版を案内してください。
-認証失敗・レート制限は従来どおり優先されます。既存ログインのトークンは失効させません。
+認証失敗・レート制限は従来どおり優先されます。検査が有効な場合、RTC対応版への切替前に発行したトークンでは再ログインを要求します。既存トークンをDBから削除する変更ではなく、検査を無効化した場合は従来の有効期限・失効条件に従います。
 自己申告値による互換性確認・更新案内であり、不正クライアントを排除する認証機構ではありません。
 
 ## ログイン認証期限
@@ -653,3 +653,5 @@ curl -v http://127.0.0.1:8080/health
 Desktop / PWAのHost・Remote相互接続用に、既存Media Relayへの固定接続先を持つWebSocket Gatewayを別プロセスとして使用できます。接続時にhost/remote roleを確定し、各方向の既存フレーム検証とRelayのticket認証を維持します。GatewayはServerインストーラーの自動起動対象ではありません。起動、TLS/plain、Origin、接続制限は[PWA運用手順](../PWAClient/README.md#gatewayの起動)を参照してください。認証とDBスキーマは従来どおりです。
 
 Fixed Host Tradeの両receipt/manifestが同時に確定処理へ入る競合を避けるため、確定処理はstorageの`gb-runtime-fixed-host-finalize` lockでプロセス間排他します。既存のauth/fence/revision/hash/両者一致/journal検査を維持し、DBスキーマは追加しません。
+
+RTCの時刻供給・SAV保護・切替手順は[RTC管理規約](RTC_MANAGEMENT.md)を参照してください。

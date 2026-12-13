@@ -4,6 +4,7 @@
 #include "http_client_internal.h"
 #include "http_payload_codec.h"
 #include "client_version.h"
+#include "../runtimes/common/rtc_clock.h"
 #include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -105,4 +106,29 @@ int integral_api_get_server_time(const char *server_url,
         return -1;
     }
     return 0;
+}
+
+int integral_api_get_rtc_clock(const char *server_url, char *out, size_t size,
+                               char *error, size_t error_size)
+{
+    IntegralRTCClock best = {0};
+    uint64_t best_rtt = UINT64_MAX;
+    if (!out || size == 0) return -1;
+    out[0] = 0;
+    for (unsigned i = 0; i < 3; i++) {
+        char response[2048], policy[64]; long long utc;
+        uint64_t sent = integral_rtc_monotonic_us();
+        if (api_get_json(server_url, "/time", NULL, response, sizeof(response), error, error_size)) continue;
+        uint64_t received = integral_rtc_monotonic_us();
+        IntegralRTCClock sample = {0};
+        if (extract_json_int64(response, "unix_time_us", &utc) || utc <= 0 ||
+            extract_json_string(response, "rtc_policy", policy, sizeof(policy)) ||
+            strcmp(policy, INTEGRAL_RTC_POLICY) ||
+            !integral_rtc_clock_sample(&sample, (uint64_t)utc, sent, received)) continue;
+        if (received - sent < best_rtt) { best_rtt = received - sent; best = sample; }
+    }
+    if (!best.initialized) { http_set_error(error, error_size, "TRUSTED SERVER RTC UNAVAILABLE"); return -1; }
+    int n = snprintf(out, size, "%llu:%llu", (unsigned long long)best.utc_us,
+                     (unsigned long long)best.monotonic_us);
+    return n > 0 && (size_t)n < size ? 0 : -1;
 }

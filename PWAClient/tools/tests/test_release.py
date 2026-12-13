@@ -12,7 +12,7 @@ class PWAIndependentTests(unittest.TestCase):
   cls.temporary=tempfile.TemporaryDirectory();cls.addClassCleanup(cls.temporary.cleanup);cls.base=Path(cls.temporary.name).resolve();pwa=TOOLS.parent
   cls.inventory=json.loads((pwa/'public-assets.json').read_text());cls.added={'mobile-session.js','mobile-emulator.js','runtime/mobile.js','runtime/mobile.wasm','libmobile-LICENSE.txt'}
   cls.original={n:(pwa/n).read_bytes() for n in cls.inventory if n not in cls.added};cls.original['index.html']=b'previous HTML';cls.original['service-worker.js']=b'previous worker'
-  major,minor,number=map(int,json.loads((pwa/'package.json').read_text())['version'].split('.'));cls.previous_version=f'{major}.{minor}.{number-1}'
+  major,minor,number=map(int,json.loads((pwa/'package.json').read_text())['version'].split('.'));cls.previous_version=f'{major}.{minor}.{number-1}' if number else (f'{major}.{minor-1}.0' if minor else f'{major-1}.0.0')
   cls.previous={'pwa_version':cls.previous_version,'assets':{n:release.sha(b) for n,b in cls.original.items()}}
   cls.previous_path=cls.base/'previous.json';cls.previous_path.write_text(json.dumps(cls.previous));cls.built=build_release.build(cls.base/'built',cls.previous_path)
  @classmethod
@@ -70,6 +70,33 @@ class PWAIndependentTests(unittest.TestCase):
  def test_asset_removal_still_requires_explicit_migration(self):
   previous={**self.previous,'assets':{**self.previous['assets'],'obsolete.js':release.sha(b'old')}};path=self.root/'removed.json';path.write_text(json.dumps(previous))
   with self.assertRaisesRegex(ValueError,'asset removal'):build_release.build(self.root/'removed-build',path)
+ def prepared_retirement(self):
+  previous={**self.previous,'assets':{**self.previous['assets'],'retired.js':release.sha(b'old experiment')}}
+  path=self.root/'retirement-before.json';path.write_text(json.dumps(previous))
+  built=build_release.build(self.root/'retirement-build',path,remove_assets=['retired.js'])
+  bundle=self.root/'retirement-build/pwa-release'
+  (self.target/'retired.js').write_bytes(b'old experiment');(self.state/'current.json').write_text(json.dumps(previous))
+  return bundle,built['manifest_sha256']
+ def test_explicit_asset_retirement_is_verified_backed_up_and_removed(self):
+  bundle,digest=self.prepared_retirement()
+  result=deploy.deploy(bundle,digest,self.target,self.state,True)
+  self.assertFalse((self.target/'retired.js').exists());self.assertEqual(result['removed_assets'],['retired.js'])
+  self.assertEqual((Path(result['backup'])/'retired.js').read_bytes(),b'old experiment')
+ def test_failed_retirement_restores_old_asset_and_state(self):
+  bundle,digest=self.prepared_retirement();before=(self.state/'current.json').read_bytes();write=deploy.write_atomic;failed=False
+  def fail(path,data):
+   nonlocal failed
+   if path==self.target/'service-worker.js' and not failed:failed=True;raise OSError('injected retirement failure')
+   return write(path,data)
+  with patch.object(deploy,'write_atomic',side_effect=fail),self.assertRaisesRegex(OSError,'retirement failure'):
+   deploy.deploy(bundle,digest,self.target,self.state,True)
+  self.assertEqual((self.target/'retired.js').read_bytes(),b'old experiment')
+  self.assertEqual((self.state/'current.json').read_bytes(),before)
+  for n,data in self.original.items():self.assertEqual((self.target/n).read_bytes(),data)
+ def test_retirement_manifest_cannot_add_an_unapproved_path(self):
+  bundle,digest=self.prepared_retirement();path=bundle/'PWA_RELEASE.json';manifest=json.loads(path.read_text())
+  manifest['removed_assets']['unexpected.js']='a'*64;raw=release.encoded(manifest);path.write_bytes(raw)
+  with self.assertRaisesRegex(ValueError,'asset removal'):release.verify(bundle,release.sha(raw))
  def test_old_url_is_404_configuration_not_redirect(self):
   original='kanachan.mydns.jp {\nhandle_path /WAKABA/* { reverse_proxy 127.0.0.1:8081 }\n}\nother.example { reverse_proxy 127.0.0.1:9 }\n'
   text=migration.render_caddy(original);self.assertEqual(text.count('respond "Not found" 404'),4);self.assertIn('handle /WAKABA/pwa/*',text);self.assertIn('reverse_proxy 127.0.0.1:8081',text);self.assertIn('other.example',text);self.assertNotIn('redir',text)
