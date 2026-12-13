@@ -63,7 +63,7 @@ python3 /home/yuska/integral-pwa/releases/next/pwa-release/deploy.py --manifest-
 
 ## PWAバージョン
 
-PWA資材管理のバージョンは`0.2.2`です。ログイン画面の「最新版に更新」またはSETTINGSの「アプリを最新版に更新」から、ログイン前後ともに更新できます。SETTINGSの更新ボタンの右側に、現在実行している版を表示します。Server/C Clientのバージョンとは独立しています。`server.js`が送る`client_version: 0.5.0-beta`は既存Serverとの互換性の申告なので、このPWA版番号には置き換えません。
+PWA資材管理のバージョンは`0.2.3`です。ログイン画面の「最新版に更新」またはSETTINGSの「アプリを最新版に更新」から、ログイン前後ともに更新できます。SETTINGSの更新ボタンの右側に、現在実行している版を表示します。Server/C Clientのバージョンとは独立しています。`server.js`が送る`client_version: 0.5.0-beta`は既存Serverとの互換性の申告なので、このPWA版番号には置き換えません。
 
 正本は`PWAClient/package.json`の`version`です。通常の更新では次を実行してパッチ番号を1ずつ上げます。マイナー更新はpackage.jsonで次のマイナー版の`.0`を指定して同期します。更新ボタンを押すたびに版番号を増やす仕様ではありません。
 
@@ -255,6 +255,12 @@ PYTHONPATH=src python3 scripts/test_pwa_mobile.py --help
 各コマンドにはPlaywrightと`--output`が必要です。`--output`は新しい非公開フォルダーを指定してください。生成したテストアカウント・設定・APIデータはWebへ公開しません。Trade試験では両SAVのrevision/hashとFINISHEDを確認し、キャンセル・切断・不一致の場合はSAVが確定されないことを確認します。
 
 GB/Mobile/ROOMのRTCはServer UTCを基準に管理します。RTC規約と実機確認項目は[RTC管理規約](../docs/RTC_MANAGEMENT.md)を参照してください。申告Client版は0.5.0-betaです。
+
+0.2.3の通常プレイ中の時刻同期は、最後に正常取得したServer UTCと単調時計で進行を続けながら実行します。3回の測定は採用時点までの経過時間を反映して比較するため、通信待ち中のゲーム進行を逆行と誤認しません。時刻取得の通信失敗・5xx・古い標本は、信頼できる既存の時計を保持して5秒後から再試行します。正常同期後は従来どおり1分間隔です。
+
+通信誤差を超える2秒以下の後退標本は破棄し、2秒を超える逆行、端末時計と単調時計の不整合、不正なRTCポリシー等では保護停止します。初回・ゲーム開始・手動再開は正常な同期を必須とします。認証、実行権限、ROOM/MOBILE通信、SAVのrevision/hash/fencingの確認条件は継続し、それらの失敗時の停止は今回変更しません。
+
+0.2.3はNode 105件とPython 399件（対象外4件）が通過しました。MacのChrome / WebKitでGB 1／2 SLOTとN64、WebKitでMOBILE MODEを実行しながら`/time`だけに遅延・503・古い標本を注入し、フレーム進行の継続と自動復旧を確認しています。5秒の逆行では保護停止・SAV送信なし、その後の正常な同期では同じゲームを再開できることも確認しました。iPhone実機・長時間動作は未確認です。
 
 旧資材を公開先から除く移行では、builderへ`--remove-asset 相対パス`を対象ごとに明示します。削除予定の資材もchecksum検証・バックアップ・切り戻しの対象です。
 
