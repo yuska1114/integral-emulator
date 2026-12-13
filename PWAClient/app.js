@@ -169,7 +169,7 @@ function requestResume() {
   if(!run || resumePending)return;
   resumePending=true;updateResumeOverlay();
   // Start Web Audio in this tap, before any authority/network await.
-  const audio=emulator.prepareAudio(settings.volume);audio.catch(()=>{});
+  const audio=emulator.prepareAudio(settings.volume,{recreate:true});audio.catch(()=>{});
   perform(async()=>{
     try{await audio;await resumeGame();closeGameMenu(false);}
     catch(error){await report(error);closeGameMenu(false);}
