@@ -63,7 +63,7 @@ python3 /home/yuska/integral-pwa/releases/next/pwa-release/deploy.py --manifest-
 
 ## PWAバージョン
 
-PWA資材管理のバージョンは`0.2.3`です。ログイン画面の「最新版に更新」またはSETTINGSの「アプリを最新版に更新」から、ログイン前後ともに更新できます。SETTINGSの更新ボタンの右側に、現在実行している版を表示します。Server/C Clientのバージョンとは独立しています。`server.js`が送る`client_version: 0.5.0-beta`は既存Serverとの互換性の申告なので、このPWA版番号には置き換えません。
+PWA資材管理のバージョンは`0.2.4`です。ログイン画面の「最新版に更新」またはSETTINGSの「アプリを最新版に更新」から、ログイン前後ともに更新できます。SETTINGSの更新ボタンの右側に、現在実行している版を表示します。Server/C Clientのバージョンとは独立しています。`server.js`が送る`client_version: 0.5.0-beta`は既存Serverとの互換性の申告なので、このPWA版番号には置き換えません。
 
 正本は`PWAClient/package.json`の`version`です。通常の更新では次を実行してパッチ番号を1ずつ上げます。マイナー更新はpackage.jsonで次のマイナー版の`.0`を指定して同期します。更新ボタンを押すたびに版番号を増やす仕様ではありません。
 
@@ -261,6 +261,10 @@ GB/Mobile/ROOMのRTCはServer UTCを基準に管理します。RTC規約と実�
 通信誤差を超える2秒以下の後退標本は破棄し、2秒を超える逆行、端末時計と単調時計の不整合、不正なRTCポリシー等では保護停止します。初回・ゲーム開始・手動再開は正常な同期を必須とします。認証、実行権限、ROOM/MOBILE通信、SAVのrevision/hash/fencingの確認条件は継続し、それらの失敗時の停止は今回変更しません。
 
 0.2.3はNode 105件とPython 399件（対象外4件）が通過しました。MacのChrome / WebKitでGB 1／2 SLOTとN64、WebKitでMOBILE MODEを実行しながら`/time`だけに遅延・503・古い標本を注入し、フレーム進行の継続と自動復旧を確認しています。5秒の逆行では保護停止・SAV送信なし、その後の正常な同期では同じゲームを再開できることも確認しました。iPhone実機・長時間動作は未確認です。
+
+0.2.4ではGB MODE / MOBILE MODEのRESUME時にAudioWorkletNodeだけでなくAudioContext・GainNodeも作り直し、EXIT時には音声基盤を閉じて次のROMへ持ち越しません。再作成では実行中のGBコアと同じサンプルレートを指定し、1／2 SLOTのゲーム状態・選択画面・リンク状態を保持します。タップ内で音声を有効化してからモジュール読み込みや認証・SAV確認を待ち、音声準備に失敗した場合も再試行できます。MOBILE起動時には、そのタップで準備した音声基盤を保持して契約とGBコアを初期化します。
+
+0.2.4はNode 106件とPython 399件（対象外4件）が通過しました。MacのChrome / WebKitでGB 1／2 SLOTの音声基盤をそれぞれ3回交換し、コア・RAM・起動回数・リンク状態・サンプルレートの保持、音声初期化失敗からの再試行、EXIT後の別ROM起動を確認しています。WebKitでMOBILE MODEの起動・再開・SAV同期・正常終了も確認しました。iPhone実機の遅延改善と長時間の音声品質は未確認です。
 
 旧資材を公開先から除く移行では、builderへ`--remove-asset 相対パス`を対象ごとに明示します。削除予定の資材もchecksum検証・バックアップ・切り戻しの対象です。
 

@@ -20,29 +20,48 @@ export class Emulator {
   async initialize() {
     this.module = await createGB();
   }
-  async prepareAudio(volume) {
-    if (!this.audioReady) this.audioReady = this.initializeAudio();
-    await this.audioReady;
-    this.gain.gain.value = volume;
-    await this.audio.resume();
-    if (this.audio.state !== "running") throw new Error("音声を有効にするため、もう一度STARTを押してください。");
-  }
-  async initializeAudio() {
+  async prepareAudio(volume, {recreate = false} = {}) {
+    if (recreate) {
+      this.pause();
+      this.destroyAudio();
+    }
+    let audio;
     try {
-      this.audio = new AudioContext({latencyHint: "interactive"});
-      await this.audio.audioWorklet.addModule(new URL("./runtime/audio-worklet.js", import.meta.url));
-      this.gain = this.audio.createGain();
-      this.gain.connect(this.audio.destination);
-      this.audio.onstatechange = () => {
-        if (this.running && this.audio.state !== "running") {
-          this.pause();
-          this.onError(new Error("音声出力が中断されました。RESUMEで再開してください。"));
-        }
-      };
+      if (!this.audio || this.audio.state === "closed") {
+        this.destroyAudio();
+        // Live GB cores retain their APU rate across menu pauses. Ask for that
+        // same rate when replacing the output, without reloading either core.
+        audio = this.audio = new AudioContext({latencyHint: "interactive", ...(this.ready ? {sampleRate: this.sampleRate} : {})});
+        this.gain = audio.createGain();
+        this.gain.connect(audio.destination);
+        audio.onstatechange = () => {
+          if (this.audio === audio && this.running && audio.state !== "running") {
+            this.pause();
+            this.onError(new Error("音声出力が中断されました。RESUMEで再開してください。"));
+          }
+        };
+        this.audioReady = audio.audioWorklet.addModule(new URL("./runtime/audio-worklet.js", import.meta.url));
+      } else audio = this.audio;
+      this.gain.gain.value = volume;
+      // Unlock in the original tap, before worklet loading or network awaits.
+      await Promise.all([this.audioReady, audio.resume()]);
+      if (this.audio !== audio) throw new Error("音声の準備が取り消されました。もう一度STARTまたはRESUMEを押してください。");
+      if (audio.state !== "running") throw new Error("音声を有効にするため、もう一度STARTを押してください。");
+      if (this.ready && audio.sampleRate !== this.sampleRate) throw new Error("音声のサンプルレートが変わりました。EXITしてから再度起動してください。");
     } catch (error) {
-      await this.audio?.close();
-      this.audioReady = null;
+      if (audio && this.audio === audio) this.destroyAudio();
       throw error;
+    }
+  }
+  destroyAudio() {
+    const audio = this.audio;
+    this.audio = null;
+    this.audioReady = null;
+    this.gain?.disconnect();
+    this.gain = null;
+    if (audio) {
+      audio.onstatechange = null;
+      if (audio.state !== "closed") void audio.close().catch(() => {});
     }
   }
   withBuffer(data, action) {
@@ -66,7 +85,8 @@ export class Emulator {
     this.updateClock();
     const options = gbRuntimeOptions(this.options);
     if (this.module._integral_configure(Number(options.sgbEnabled), options.irOffDelayTicks) !== 0) throw new Error("GB設定を適用できません。");
-    const size = this.withBuffer(rom, pointer => this.module._integral_load(pointer, rom.length, this.audio?.sampleRate || 48000));
+    this.sampleRate = this.audio?.sampleRate || 48000;
+    const size = this.withBuffer(rom, pointer => this.module._integral_load(pointer, rom.length, this.sampleRate));
     if (size < 0) throw new Error("ROMを読み込めませんでした。");
     if (save !== undefined) {
       const result = this.withBuffer(save, pointer => this.module._integral_restore(pointer, save.length));
@@ -194,8 +214,9 @@ export class Emulator {
     }
     this.onStateChange?.();
   }
-  close() {
+  close({keepAudio = false} = {}) {
     this.pause();
+    if (!keepAudio) this.destroyAudio();
     this.module?._integral_close();
     this.ready = false;this.slotCount = 1;this.selectedPlayer = 0;
   }
