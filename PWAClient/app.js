@@ -792,7 +792,7 @@ async function updateApplication() {
       navigator.serviceWorker.addEventListener("controllerchange",check);check();
     });
     activation.catch(()=>{});
-    sessionStorage.setItem(updateReturnKey,"settings");
+    sessionStorage.setItem(updateReturnKey,screen);
     const reply = await requestWorkerUpdate(worker);
     if (!reply?.ok) throw new Error(reply?.message || "更新を適用できませんでした。もう一度お試しください。");
     await activation;
@@ -808,6 +808,7 @@ async function updateApplication() {
   }
 }
 $("#update-app").onclick = () => perform(updateApplication);
+$("#login-update-app").onclick = () => perform(updateApplication);
 $("#take-screenshot").onclick = () => perform(async () => {
   const blob = await new Promise(resolve => $("#display").toBlob(resolve));
   if (!blob) throw new Error("スクリーンショットを保存できません。");
@@ -930,9 +931,11 @@ async function initialize() {
       document.querySelector(`#${screen}-screen button:not(:disabled)`)?.focus({preventScroll: true});
     }
   }
-  if (sessionStorage.getItem(updateReturnKey)) {
+  const updateReturnScreen = sessionStorage.getItem(updateReturnKey);
+  if (updateReturnScreen) {
     sessionStorage.removeItem(updateReturnKey);
-    if (user) { show("settings"); message("最新版に更新しました。"); }
+    if (user && updateReturnScreen === "settings") show("settings");
+    message("最新版に更新しました。");
   }
 }
 perform(initialize);

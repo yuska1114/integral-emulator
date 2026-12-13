@@ -63,7 +63,7 @@ python3 /home/yuska/integral-pwa/releases/next/pwa-release/deploy.py --manifest-
 
 ## PWAバージョン
 
-PWA資材管理のバージョンは`0.2.0`（RTCの実時間管理対応版）です。SETTINGSの「アプリを最新版に更新」の右側に、現在実行している版を表示します。Server/C Clientのバージョンとは独立しています。`server.js`が送る`client_version: 0.5.0-beta`は既存Serverとの互換性の申告なので、このPWA版番号には置き換えません。
+PWA資材管理のバージョンは`0.2.1`です。ログイン画面の「最新版に更新」またはSETTINGSの「アプリを最新版に更新」から、ログイン前後ともに更新できます。SETTINGSの更新ボタンの右側に、現在実行している版を表示します。Server/C Clientのバージョンとは独立しています。`server.js`が送る`client_version: 0.5.0-beta`は既存Serverとの互換性の申告なので、このPWA版番号には置き換えません。
 
 正本は`PWAClient/package.json`の`version`です。通常の更新では次を実行してパッチ番号を1ずつ上げます。マイナー更新はpackage.jsonで次のマイナー版の`.0`を指定して同期します。更新ボタンを押すたびに版番号を増やす仕様ではありません。
 

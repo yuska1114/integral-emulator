@@ -36,6 +36,7 @@ input[type=range] { display: block; width: 100%; margin-top: 16px; accent-color:
 .help { font: 13px/1.7 system-ui, sans-serif; color: #899b94; }
 .settings-update-row { display: flex; align-items: center; gap: 12px; margin: 14px 0; }
 .settings-update-row button { flex: 1; min-width: 0; font-size: 14px; }
+#login-update-app { min-height: 44px; padding: 8px 10px; font-size: 13px; }
 #pwa-version { flex-shrink: 0; white-space: nowrap; font-size: 13px; color: #899b94; }
 .rom-row { margin-bottom: 12px; padding: 14px; background: #1a2225; border: 1px solid #2b3936; border-radius: 6px; }
 .rom-row p { overflow-wrap: anywhere; font-size: 13px; line-height: 1.5; }
