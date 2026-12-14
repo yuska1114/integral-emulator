@@ -38,7 +38,8 @@
     "HAVE_RWEBAUDIO": 1,
     "LIGHT_DEBUG": 0,
     "INITIAL_MEMORY": 805306368,
-    "ALLOW_MEMORY_GROWTH": 1
+    "ALLOW_MEMORY_GROWTH": 1,
+    "ASYNCIFY_STACK_SIZE": 8192
   },
   "diagnostics": {
     "videoPipeline": {

@@ -463,3 +463,54 @@ Aは999.0.0のJS/WASMとSHA-256が一致します。基準版が埋め込んで�
 B〜FのRuntimeは選択時に取得・cacheします。初回の設定切替には通信が必要です。全6種類をPWAインストール時に一括取得することはありません。通常版0.2.4の配信・キャッシュは変更しません。再現データの復元ページも記録されたprofileを選び、JS/WASMのhashが一致しない場合は従来どおり拒否します。
 
 今回の合成ROM試験では、A/C/D/Eは起動・描画・ステート保存に成功し、B/Fは起動時OOMになりました。B/Fの指定値は変更せず、メモリ不足の表示・診断記録・実行ロック解放を確認しています。実ROM・iPhoneでの挙動は手動比較してください。
+
+## 開発版999.0.2: 構成EのAsyncify容量比較
+
+N64起動前画面 →「N64 診断ログ」→「N64 比較ランタイム」で選びます。端末に選択を記憶し、次回起動またはRESETで適用します。
+
+| 構成 | ASYNCIFY_STACK_SIZE |
+| --- | ---: |
+| E（既存） | 8192 bytes / 8 KiB |
+| E-AS32 | 32768 bytes / 32 KiB |
+| E-AS128 | 131072 bytes / 128 KiB |
+| E-AS512 | 524288 bytes / 512 KiB |
+
+現行Eの最終リンク記録は `-s ASYNCIFY_STACK_SIZE=8192` で、生成JSの`Asyncify.StackSize`も8192です。比較版は、同じEの既存オブジェクト・ライブラリ・ソース・ツールチェーンを再利用し、最終リンクのこの1項目だけを変更しています。INITIAL_MEMORY=768MiB、通常のSTACK_SIZE=128MiB、ALLOW_MEMORY_GROWTH=1、最適化、HLE、描画設定はEのままです。
+
+この値はEmscriptenの`Asyncify.StackSize`です。libcoは`emscripten_fiber.c`で別に131072 bytesの領域を確保しています。今回、libcoのfiber用容量は変更していません。通常のCスタック128MiBとも区別してください。容量の変更だけで停止原因が分かったり、修正できたりしたという扱いにはしません。
+
+ログ・ステートのON/OFFは維持します。採用した構成と容量は診断JSONの`runtime.memoryProfile.asyncifyStackSize`および`runtime.build.ASYNCIFY_STACK_SIZE`に入ります。既存Eではbuildの値が8192です。再現データは保存時と同じJS/WASMのhashを持つ構成へ復元します。
+
+追加ランタイムは必要時にダウンロード・cacheし、通常版0.2.4の配信とcacheは変更しません。キャンセルされたシェーダーキャッシュ強制OFF版は今回の配信に含めません。
+
+比較用だけを再リンクする場合:
+
+```sh
+# Eを生成した既存のdist/pwa-n64-buildと同じSDKを使う。
+source /absolute/path/to/emsdk/emsdk_env.sh
+python3 PWAClient/tools/n64/build_asyncify_variants.py --work dist/asyncify-comparison-new
+python3 PWAClient/tools/n64/install_asyncify_profiles.py
+python3 PWAClient/tools/n64/verify_memory.py
+python3 PWAClient/tools/version.py
+```
+
+初期状態からの`tools/build_n64_runtime.sh`にも、A〜Fを作った後に同じ比較版を生成する工程を含みます。
+
+
+### 開発版999.0.3：直近ステートから再走
+
+N64起動前に「N64 診断ログ」で「60fごとにステート記録」をONにして起動します。
+ゲームメニューの「直近ステートから再走」で、現在の試行の最後に保存できたステートへ戻れます。
+ROM・Transfer Pak ROMと実行中の比較ランタイムを維持し、新しいWASMインスタンスにステート・付随SAV・mempakを復元します。
+押したままの入力は解除します。別試行・別ROMのステートは選びません。
+
+診断ログがONの場合、ログID・Worker・ファイル名・連番を維持したまま、再走要求／完了／失敗を同じJSONに追記します。
+ステート履歴も同じ試行の直近10回を保持し、再走番号と実フレームを区別します。
+再現データの入力列は再走をまたいで混合せず、古い分岐の入力末尾を保証できない場合は不完全と記録します。
+再走直後から60f保存を再開します（記録ON/OFFの変更は従来どおり次回起動・RESETから）。
+
+未保存の場合は案内を表示し、WASMを置き換えません。再走に伴う再ログイン・新しいゲームセッションの作成は行わず、既存の認証・SAVロック・通常の同期規則を維持します。
+ステートへ巻き戻した後のSAVは通常の自動同期／SYNC SAV／EXITで反映されます。診断ログは既存の保存件数・容量上限を維持します。
+ページ全体が応答しない場合や再読み込み後の試行への復帰は対象外です。描画が停止してメニューを操作できる場合に使用してください。
+
+開発版999.0.4では、復元完了までSAV取得を禁止し、復元失敗時に不完全なWASMのSAVが同期されないようにしています。失敗時にも同じログを継続し、同じ保存済みステートから再試行できます。

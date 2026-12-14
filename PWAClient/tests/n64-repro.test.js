@@ -18,3 +18,9 @@ test('checkpoint input replay detects a truncated or gapped tail',()=>{
  assert.equal(checkpointInputTail({frozen:true,inputSeq:4,inputs:[]},checkpoint).inputTraceComplete,true);
  assert.equal(checkpointInputTail({inputSeq:4,inputs:[]},checkpoint).inputTraceComplete,false,'a crash can lose the input tail after the last committed state');
 });
+
+test('rewound checkpoint input tails never cross runtime generations',()=>{
+ const run={frozen:true,generation:1,inputSeq:9,inputs:[{seq:7,generation:0},{seq:8,generation:1},{seq:9,generation:1}]};
+ assert.deepEqual(checkpointInputTail(run,{inputSeq:7,generation:1}),{inputs:[{seq:8,generation:1},{seq:9,generation:1}],inputTraceComplete:true});
+ assert.equal(checkpointInputTail(run,{inputSeq:6,generation:0}).inputTraceComplete,false);
+});

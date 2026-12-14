@@ -564,6 +564,17 @@ async function resetGame() {
     message("ゲームをリセットしました。RESUMEで再開してください。");
   }
 }
+async function restartN64Checkpoint() {
+  if(run?.kind!=="n64")return;
+  emulator.pause("checkpoint-retry-menu");clearControls();
+  await refreshAuthority(run.records);
+  // Never read batteries from the possibly damaged old WASM instance.
+  const detail=await n64Emulator.restartCheckpoint();
+  gameHasError=false;run.syncFailed=false;
+  message(`直近ステート（${detail.frame}f）から再走します。診断ログは継続します。`);
+  resumeAfterMenu=false;
+  if(!document.hidden){emulator.resume();$("#pause").textContent="PAUSE";closeGameMenu(false);}
+}
 async function stopGame() {
   if (!run) return;
   if(run.record.mobile){emulator.pause();clearControls();return stopMobile();}
@@ -804,6 +815,10 @@ $("#reset-game").onclick = () => {
   const audio = emulator.prepareAudio(settings.volume);
   audio.catch(()=>{});
   perform(async () => { await audio; await resetGame(); });
+};
+$("#restart-n64-checkpoint").onclick = () => {
+  const audio=emulator.prepareAudio(settings.volume);audio.catch(()=>{});
+  perform(async()=>{await audio;await restartN64Checkpoint();});
 };
 $("#stop-game").onclick = () => {
   if(!run)return;

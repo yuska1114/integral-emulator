@@ -2,8 +2,8 @@
 // Versioned binary container: JSON inventory and SHA-256-verified payloads.
 const MAGIC=new TextEncoder().encode('INTN64R1');
 export function checkpointInputTail(run,checkpoint){
- const inputs=(run.inputs||checkpoint.inputs||[]).filter(e=>e.seq>checkpoint.inputSeq);
- let expected=checkpoint.inputSeq+1,complete=run.frozen===true;
+ const inputs=(run.inputs||checkpoint.inputs||[]).filter(e=>e.seq>checkpoint.inputSeq&&(e.generation||0)===(checkpoint.generation||0));
+ let expected=checkpoint.inputSeq+1,complete=run.frozen===true&&(run.generation||0)===(checkpoint.generation||0);
  for(const e of inputs){if(e.seq!==expected)complete=false;expected=e.seq+1;}
  if(expected!==(run.inputSeq??checkpoint.inputSeq)+1)complete=false;
  return {inputs,inputTraceComplete:complete};

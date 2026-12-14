@@ -72,5 +72,14 @@
   "runtime/n64/memory-E/provenance.json": "application/json; charset=utf-8",
   "runtime/n64/memory-F/mupen64plus_next_libretro.js": "text/javascript; charset=utf-8",
   "runtime/n64/memory-F/mupen64plus_next_libretro.wasm": "application/wasm",
-  "runtime/n64/memory-F/provenance.json": "application/json; charset=utf-8"
+  "runtime/n64/memory-F/provenance.json": "application/json; charset=utf-8",
+  "runtime/n64/asyncify-as32/mupen64plus_next_libretro.js": "text/javascript; charset=utf-8",
+  "runtime/n64/asyncify-as32/mupen64plus_next_libretro.wasm": "application/wasm",
+  "runtime/n64/asyncify-as32/provenance.json": "application/json; charset=utf-8",
+  "runtime/n64/asyncify-as128/mupen64plus_next_libretro.js": "text/javascript; charset=utf-8",
+  "runtime/n64/asyncify-as128/mupen64plus_next_libretro.wasm": "application/wasm",
+  "runtime/n64/asyncify-as128/provenance.json": "application/json; charset=utf-8",
+  "runtime/n64/asyncify-as512/mupen64plus_next_libretro.js": "text/javascript; charset=utf-8",
+  "runtime/n64/asyncify-as512/mupen64plus_next_libretro.wasm": "application/wasm",
+  "runtime/n64/asyncify-as512/provenance.json": "application/json; charset=utf-8"
 }

@@ -25,12 +25,13 @@ export class N64Diagnostics {
     this.pulse=setInterval(()=>{if(this.active)this.worker.postMessage({type:'pulse',state:{...state(),visibility:document.visibilityState}});},1000);
     this.sampling=setInterval(()=>this.sample(),5000);
   }
+  restartRuntime(generation){this.runtimeGeneration=generation;this.videoProgress=new VideoProgressTracker();this.cpuHistory=new CpuHistoryTracker();this.firstFaultKey=null;this.lastFrames=undefined;this.lastFrameChange=performance.now();this.stalled=false;}
   record(kind,detail){if(this.active)this.worker.postMessage({type:'event',kind,detail:diagnosticValue(detail)});}
   sample({fullHistory=false}={}){try{
     const snapshot=this.snapshot(),now=performance.now(),running=this.state().running;
     const fault=snapshot?.cpu?.firstTlbFault,faultKey=fault?.captured?`${fault.ordinal}:${fault.complete}`:null;
     if(faultKey&&faultKey!==this.firstFaultKey){this.firstFaultKey=faultKey;this.record('first-tlb-fault',fault);this.flush().catch(()=>{});}
-    this.record('snapshot',{...snapshot,cpu:this.cpuHistory.update(snapshot?.cpu,{fullHistory}),videoProgress:this.videoProgress.update(snapshot?.video,now,{running})});
+    this.record('snapshot',{runtimeGeneration:this.runtimeGeneration||0,...snapshot,cpu:this.cpuHistory.update(snapshot?.cpu,{fullHistory}),videoProgress:this.videoProgress.update(snapshot?.video,now,{running})});
     if(!running||snapshot?.frames!==this.lastFrames){this.lastFrameChange=now;this.stalled=false;}
     else if(now-(this.lastFrameChange||now)>10000&&!this.stalled){this.stalled=true;this.record('frame-progress-stalled',{frames:snapshot?.frames,note:'Frontend counter only; not proof of visible progress.'});}
     this.lastFrames=snapshot?.frames;

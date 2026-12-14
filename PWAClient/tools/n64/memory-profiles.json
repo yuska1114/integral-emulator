@@ -40,5 +40,32 @@
     "stackSize": 134217728,
     "allowMemoryGrowth": 0,
     "base": "memory-F/"
+  },
+  {
+    "id": "E-AS32",
+    "initialMemory": 805306368,
+    "stackSize": 134217728,
+    "allowMemoryGrowth": 1,
+    "base": "asyncify-as32/",
+    "asyncifyStackSize": 32768,
+    "comparisonBase": "E"
+  },
+  {
+    "id": "E-AS128",
+    "initialMemory": 805306368,
+    "stackSize": 134217728,
+    "allowMemoryGrowth": 1,
+    "base": "asyncify-as128/",
+    "asyncifyStackSize": 131072,
+    "comparisonBase": "E"
+  },
+  {
+    "id": "E-AS512",
+    "initialMemory": 805306368,
+    "stackSize": 134217728,
+    "allowMemoryGrowth": 1,
+    "base": "asyncify-as512/",
+    "asyncifyStackSize": 524288,
+    "comparisonBase": "E"
   }
 ]

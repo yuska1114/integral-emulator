@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Inspect linked Wasm memory limits and generated JS stack size without starting a ROM."""
-import json,hashlib
+import json,hashlib,re
 from pathlib import Path
 PWA=Path(__file__).resolve().parents[2]
 def number(data,pos):
@@ -47,6 +47,9 @@ def verify(root=PWA):
   if pointer-static_end!=profile['stackSize']:raise ValueError('Linked stack mismatch: '+profile['id'])
   if memory['minimum']!=profile['initialMemory'] or memory['maximum'] is None:raise ValueError('Linked initial memory mismatch')
   if (memory['maximum']>memory['minimum'])!=bool(profile['allowMemoryGrowth']):raise ValueError('Linked growth flag mismatch')
+  if profile.get('asyncifyStackSize'):
+   size=profile['asyncifyStackSize'];js=(base/'mupen64plus_next_libretro.js').read_text()
+   if not re.search(r'\bStackSize:'+str(size)+r'\b',js) or m['build']['ASYNCIFY_STACK_SIZE']!=size:raise ValueError('Asyncify size mismatch')
   for name,h in m['files'].items():
    if hashlib.sha256((base/name).read_bytes()).hexdigest()!=h:raise ValueError('Runtime checksum mismatch')
   results.append({'id':profile['id'],'stackSize':profile['stackSize'],'stackPointer':pointer,'allowMemoryGrowth':profile['allowMemoryGrowth'],**memory})

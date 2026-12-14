@@ -19,7 +19,7 @@ export function mountN64LogUI(emulator){
   const memorySelect=$('n64-memory-profile');memorySelect.replaceChildren(...MEMORY_PROFILES.map(p=>new Option(memoryLabel(p),p.id)));
   try{emulator.memoryProfile=memoryProfile(localStorage.getItem('integral-n64-memory-profile')||'A').id;}catch{emulator.memoryProfile='A';}
   memorySelect.value=emulator.memoryProfile;
-  memorySelect.onchange=()=>{emulator.memoryProfile=memoryProfile(memorySelect.value).id;try{localStorage.setItem('integral-n64-memory-profile',emulator.memoryProfile);}catch{}status('次回N64起動・RESETからメモリ設定を適用します。');};
+  memorySelect.onchange=()=>{emulator.memoryProfile=memoryProfile(memorySelect.value).id;try{localStorage.setItem('integral-n64-memory-profile',emulator.memoryProfile);}catch{}status('次回N64起動・RESETから比較ランタイムを適用します。');};
   const currentID=()=>emulator.log?.id||emulator.checkpoints?.session;
   function selection(){const row=rows.find(s=>s.id===select.value);$('n64-log-download').disabled=!row||!!row.checkpointOnly;$('n64-log-delete').disabled=!row||select.value===currentID();}
   emulator.onLogStatus=(text,error)=>{$('n64-log-live-status').textContent=text;if(dialog.open&&error)status(text,true);};
@@ -33,7 +33,7 @@ export function mountN64LogUI(emulator){
     $('n64-log-details').textContent=rows.length?`${rows.length}件保存済み。ログとステートの記録は個別に設定できます。各記録は最大10試行分を保持します。`:'保存した診断ログ・ステートはありません。';
     await refreshCheckpoints();
   }
-  async function refreshCheckpoints(){const states=select.value?await checkpoints.list(select.value):[];$('n64-checkpoint-list').replaceChildren(...states.map(s=>new Option(`${s.frame}f · ${new Date(s.created).toLocaleTimeString()}`,String(s.frame))));$('n64-checkpoint-download').disabled=!states.length;}
+  async function refreshCheckpoints(){const states=select.value?await checkpoints.list(select.value):[];$('n64-checkpoint-list').replaceChildren(...states.map(s=>new Option(`${s.metadata?.frame??s.frame}f${s.metadata?.generation?` · 再走${s.metadata.generation}`:''} · ${new Date(s.created).toLocaleTimeString()}`,String(s.frame))));$('n64-checkpoint-download').disabled=!states.length;}
   async function show(){dialog.showModal();status('端末内のログを読み込んでいます…');await emulator.log?.flush();await emulator.checkpoints?.flush();await emulator.checkpointFinishing;await refresh();status('JSONにはROM・SAV本体・ログイン情報を含めません。');}
   for(const id of ['login-n64-logs','settings-n64-logs','game-n64-logs','n64-prelaunch-logs'])$(id).onclick=action(show);
   $('n64-log-close').onclick=()=>dialog.close();
@@ -42,7 +42,7 @@ export function mountN64LogUI(emulator){
     emulator.checkpoints?.freeze('export');
     await emulator.checkpoints?.flush();await emulator.checkpointFinishing;
     const entry=await checkpoints.read(select.value,Number($('n64-checkpoint-list').value)),run=await checkpoints.run(select.value);if(!entry||!run)throw Error('ステートが見つかりません。');
-    const report=rows.find(s=>s.id===select.value)?.checkpointOnly?{session:{id:run.id,created:run.created,metadata:run.metadata},events:[],diagnosticLogging:false}:await store.read(select.value),blob=await packRepro({run:{...run,...checkpointInputTail(run,entry.metadata)},checkpoint:{...entry.metadata,inputs:[]},frame:entry.frame},{...entry.files,'diagnostic.json':new Blob([JSON.stringify(report)])});
+    const report=rows.find(s=>s.id===select.value)?.checkpointOnly?{session:{id:run.id,created:run.created,metadata:run.metadata},events:[],diagnosticLogging:false}:await store.read(select.value),blob=await packRepro({run:{...run,...checkpointInputTail(run,entry.metadata)},checkpoint:{...entry.metadata,inputs:[]},frame:entry.metadata.frame??entry.frame},{...entry.files,'diagnostic.json':new Blob([JSON.stringify(report)])});
     if(checkpointURL)URL.revokeObjectURL(checkpointURL);checkpointURL=URL.createObjectURL(blob);const link=$('n64-checkpoint-file');link.href=checkpointURL;link.download=`integral-n64-${select.value}-${entry.frame}f.n64repro`;link.hidden=false;link.click();status('再現データを準備しました。');
   });
   async function prepareDownload(id){

@@ -7,7 +7,7 @@
   <meta name="theme-color" content="#14181c">
   <meta name="integral-api-base" content="../">
   <meta name="integral-room-gateway" content="/gb-room-relay">
-  <meta name="integral-pwa-version" content="999.0.1">
+  <meta name="integral-pwa-version" content="999.0.4">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <title>INTEGRAL EMULATOR</title>
   <link rel="manifest" href="./manifest.json">
@@ -111,7 +111,7 @@
       <label>IR RELEASE DELAY<input id="ir-release-delay" type="number" inputmode="numeric" min="0" max="256" step="1" value="32"></label>
       <p class="help">0〜256 tick（8 MHz）、初期値32。SGB／IR設定は次回起動時に反映します。ROOMではHost側の設定を使用します。</p>
       <p class="help">標準マッピングの外部ゲームパッドに対応します。ゲーム画面でボタンを押して接続してください。</p>
-      <div class="settings-update-row"><button id="update-app">アプリを最新版に更新</button><span id="pwa-version" aria-label="PWAバージョン">999.0.1</span></div>
+      <div class="settings-update-row"><button id="update-app">アプリを最新版に更新</button><span id="pwa-version" aria-label="PWAバージョン">999.0.4</span></div>
       <button data-screen="main" class="quiet">BACK</button>
     </section>
     <section id="keys-screen" class="screen" hidden>
@@ -158,6 +158,7 @@
       <button id="save-game">SYNC SAV</button>
       <button id="stop-game">EXIT</button>
       <div id="n64-log-actions" hidden>
+        <button id="restart-n64-checkpoint">直近ステートから再走</button>
         <button id="save-n64-log">診断ログを保存</button>
         <button id="download-n64-log">診断ログをダウンロード</button>
         <button id="game-n64-logs">保存した診断ログ</button>
@@ -168,7 +169,7 @@
     </dialog>
     <dialog id="n64-log-dialog" aria-labelledby="n64-log-title">
       <div class="game-menu-header"><h2 id="n64-log-title">N64 診断ログ</h2><button id="n64-log-close" aria-label="ログ画面を閉じる">×</button></div>
-      <label>N64 WASMメモリ設定（次回起動・RESETから）<select id="n64-memory-profile"></select></label>
+      <label>N64 比較ランタイム（次回起動・RESETから）<select id="n64-memory-profile"></select></label>
       <label class="remember-login"><input id="n64-log-enabled" type="checkbox" checked>端末内にログを記録する（次回起動・RESETから）</label>
       <label class="remember-login"><input id="n64-checkpoint-enabled" type="checkbox">60fごとにステート記録（直近10回・次回起動・RESETから）</label>
       <small>ステートはゲームメモリ・SAV内容を含みます。端末内に保存し、自動送信はしません。</small>

@@ -37,9 +37,14 @@ while read -r profile initial stack growth relative; do
   cp "$PWA_N64_WORK/vendor/ejs-retroarch/mupen64plus_next_libretro.js" "$PWA_N64_WORK/vendor/ejs-retroarch/mupen64plus_next_libretro.wasm" "runtime/n64/$relative"
 done < <(python3 - <<'PYCONFIG'
 import json
-for p in json.load(open('tools/n64/memory-profiles.json')):print(p['id'],p['initialMemory'],p['stackSize'],p['allowMemoryGrowth'],p['base'] or '.')
+for p in json.load(open('tools/n64/memory-profiles.json')):
+ if p['id'].startswith('E-AS'):continue
+ print(p['id'],p['initialMemory'],p['stackSize'],p['allowMemoryGrowth'],p['base'] or '.')
 PYCONFIG
 )
 python3 tools/n64/provenance.py
+PWA_N64_ASYNCIFY=$(mktemp -d "$PWA_N64_WORK/asyncify-XXXXXX")
+python3 tools/n64/build_asyncify_variants.py --work "$PWA_N64_ASYNCIFY/build" --seed "$PWA_N64_WORK"
+python3 tools/n64/install_asyncify_profiles.py
 python3 tools/n64/verify_memory.py
 cp "$PWA_N64_WORK/build-inputs.pending" "$PWA_N64_WORK/build-inputs.sha256"

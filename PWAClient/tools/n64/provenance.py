@@ -44,8 +44,10 @@ metadata['gliden64_backports']=describe(stage=2)
 metadata['memoryComparisonBaseline']=json.loads((HERE/'memory-baseline.json').read_text())
 profiles=json.loads((HERE/'memory-profiles.json').read_text());catalog=[]
 for profile in profiles:
+ if profile['id'].startswith('E-AS'):continue
  base=output/profile['base'];variant=json.loads(json.dumps(metadata))
  variant['memoryProfile']=profile
+ variant['build']['ASYNCIFY_STACK_SIZE']=8192
  variant['build'].update({'INITIAL_MEMORY':profile['initialMemory'],'INITIAL_HEAP':profile['initialMemory'],'STACK_SIZE':profile['stackSize'],'ALLOW_MEMORY_GROWTH':profile['allowMemoryGrowth']})
  variant['files']={name:sha((base/name).read_bytes()) for name in ('mupen64plus_next_libretro.js','mupen64plus_next_libretro.wasm')}
  if profile['id']=='A':variant['files']['source.tar.gz']=files['source.tar.gz'];primary=variant

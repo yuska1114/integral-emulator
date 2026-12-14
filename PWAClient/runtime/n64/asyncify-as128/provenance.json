@@ -1,0 +1,231 @@
+{
+  "schema": "integral-pwa-n64-runtime-v1",
+  "abi": 1,
+  "sources": {
+    "ejs-mupen64plus-next": {
+      "commit": "4a3925d2861f17719586dffb178c1dd5339d3a68",
+      "patched_source_archive": true
+    },
+    "ejs-retroarch": {
+      "commit": "97f2cfa65d01d57406e4ce9459242c8ada7c7e3b",
+      "patched_source_archive": true
+    }
+  },
+  "files": {
+    "mupen64plus_next_libretro.js": "2e678a8e65c9a842d28875f5a6c1de1ef8ab112ad2650e2dec28b86a12de6fc1",
+    "mupen64plus_next_libretro.wasm": "96d14768e86262c354b6cac8fcaea013bd4d79c60c957f3d3bef95758e36be6a"
+  },
+  "emscripten": "3.1.74",
+  "settings": {
+    "renderer": "GLideN64",
+    "rsp": "HLE",
+    "cpu": "cached_interpreter",
+    "webgl": 2,
+    "threads": false,
+    "resolution": "640x480",
+    "preserveDrawingBuffer": true,
+    "copyColorFromRDRAM": false
+  },
+  "build": {
+    "platform": "emscripten",
+    "ASYNC": 1,
+    "HAVE_THREADS": 0,
+    "HAVE_OPENGLES3": 1,
+    "STACK_SIZE": 134217728,
+    "INITIAL_HEAP": 805306368,
+    "HAVE_CHD": 0,
+    "HAVE_7ZIP": 0,
+    "HAVE_RWEBAUDIO": 1,
+    "LIGHT_DEBUG": 0,
+    "INITIAL_MEMORY": 805306368,
+    "ALLOW_MEMORY_GROWTH": 1,
+    "ASYNCIFY_STACK_SIZE": 131072
+  },
+  "diagnostics": {
+    "videoPipeline": {
+      "abi": 1,
+      "words": 21,
+      "enabledOnlyWhenRecording": true,
+      "samplingSeconds": 5,
+      "pixelReadback": false,
+      "cpuState": false,
+      "memoryGuards": false,
+      "counterBits": 32,
+      "stages": [
+        "RSP graphics/audio task dispatch",
+        "HLE DList / direct RDP dispatch",
+        "GLideN64 DList / RDP entry and return",
+        "GLideN64 VI entry and return",
+        "GLideN64 draw entry and return",
+        "GLideN64 buffer swap entry and return",
+        "libretro new / duplicate video callback"
+      ]
+    },
+    "cpuInterrupts": {
+      "abi": 1,
+      "enabledOnlyWhenRecording": true,
+      "samplingSeconds": 5,
+      "pcHistoryIntervalVIs": 60,
+      "graphicsRing": 64,
+      "irqRing": 64,
+      "pcRing": 32,
+      "recordWords": 16,
+      "stateWords": 40,
+      "guestMemoryWrites": false,
+      "instructionTrace": false,
+      "registers": [
+        "PC",
+        "CP0 Status/Cause/EPC/BadVAddr/Count/Compare",
+        "SP/RA/GP (64-bit halves)",
+        "MI interrupt/mask",
+        "SP status/PC/task/lock",
+        "DP status/start/end/current/deferred",
+        "VI registers",
+        "bounded interrupt queue state"
+      ],
+      "historySemantics": "Graphics/DP completion isolated from audio and VI; general exception capture after EPC/EXL update before vector jump; TLB capture after BadVAddr update; per-VI history throttling is separate from event counters."
+    },
+    "firstTlbFault": {
+      "abi": 1,
+      "words": 210,
+      "writeOncePerWasmInstance": true,
+      "incomingBeforeExceptionEdits": true,
+      "afterEPCAdjustment": true,
+      "gprCount": 32,
+      "codeWindows": 2,
+      "wordsPerWindow": 9,
+      "codeReads": "direct KSEG0/KSEG1 RDRAM only, no MMIO or TLB translation",
+      "instructionTrace": false,
+      "persistentSessionMetadata": true
+    },
+    "checkpoints": {
+      "abi": 1,
+      "optIn": true,
+      "intervalVIs": 60,
+      "retainedStates": 10,
+      "boundary": "end of retro_run after a completed core VI interval",
+      "stateFormat": "RetroArch RASTATE wrapping Mupen64Plus 1.9",
+      "compression": "gzip in a dedicated Worker",
+      "stateLoadCompletionCallback": true,
+      "replayBeforeCoreFrameCallback": true,
+      "replayEnabledInNormalPlay": false,
+      "hostHeapAndGPUStateSerialized": false
+    }
+  },
+  "gliden64_backports": {
+    "stage": 2,
+    "core_commit": "4a3925d2861f17719586dffb178c1dd5339d3a68",
+    "series_sha256": "0e0d66ecc86e01d4cf71a81b4908db87d9d78e30c7d64f97e20b05617b914da8",
+    "commits": [
+      {
+        "id": "4d297aa",
+        "sha": "4d297aa15497f33a4a07c2b0058fce046716ced5",
+        "upstream_sha256": "c8116b5d0253b7522ff6142e5cf10e671f474edb30bea648c529c83a28c80aa8",
+        "patch_sha256": "c8116b5d0253b7522ff6142e5cf10e671f474edb30bea648c529c83a28c80aa8",
+        "adaptations": []
+      },
+      {
+        "id": "4abd459",
+        "sha": "4abd459aa61208f3bd9cf2ca831a05df57438de0",
+        "upstream_sha256": "3941ee2f0624603a065f11d1c017f971204f43d72a6cf02535a8ffbe1001b67d",
+        "patch_sha256": "3941ee2f0624603a065f11d1c017f971204f43d72a6cf02535a8ffbe1001b67d",
+        "adaptations": []
+      },
+      {
+        "id": "7462429",
+        "sha": "7462429e71d653654396aa46824797ffdc2224bb",
+        "upstream_sha256": "a52bbec2a721494785530d65f02447ce0e05dfb46684b9958aca39f354ebc586",
+        "patch_sha256": "a52bbec2a721494785530d65f02447ce0e05dfb46684b9958aca39f354ebc586",
+        "adaptations": []
+      },
+      {
+        "id": "47473c2",
+        "sha": "47473c2bffae8bc96621ce7880afaeaf4ef55db0",
+        "upstream_sha256": "8d21843fbdf10af7ea0eb39da4a2ced571f1a808eefd6be576218a652f3abae7",
+        "patch_sha256": "8d21843fbdf10af7ea0eb39da4a2ced571f1a808eefd6be576218a652f3abae7",
+        "adaptations": []
+      },
+      {
+        "id": "0f61a13",
+        "sha": "0f61a134c208551b86f97277c4a69bee154dd163",
+        "upstream_sha256": "dd259f075904636b9a74824c0739693a22a7aba26b6a1c194ed3a6614f18a791",
+        "patch_sha256": "dd259f075904636b9a74824c0739693a22a7aba26b6a1c194ed3a6614f18a791",
+        "adaptations": []
+      },
+      {
+        "id": "068a5ff",
+        "sha": "068a5ff40719a39ada8bc3eaa61fc1e21e2a575a",
+        "upstream_sha256": "08705847a863400c078c1cf3d9deb7b9e178d89cac145adb70e8edce3d002488",
+        "patch_sha256": "08705847a863400c078c1cf3d9deb7b9e178d89cac145adb70e8edce3d002488",
+        "adaptations": []
+      },
+      {
+        "id": "e410f16",
+        "sha": "e410f16e0ae29fe0eac169d2e537eb6804882a28",
+        "upstream_sha256": "8ccbab611e81fe23ca34014bec5f3d9573032d125d8ec06574034d2d51f83d24",
+        "patch_sha256": "c8d769dab225e618702a7262fb6cf5a3f8a3d642bb6efd7677c90eb6f2fba815",
+        "adaptations": [
+          {
+            "reason": "RDRAMSize is the final valid byte address, not byte count. Include that final byte in the 64-byte range check.",
+            "files": [
+              "src/RSP_LoadMatrix.cpp",
+              "src/RSP_LoadMatrixX86.cpp",
+              "src/Neon/RSP_LoadMatrixNeon.cpp"
+            ],
+            "change": "Only three guard expressions: require a last-address difference of at least 63 instead of 64; retain the address > RDRAMSize guard."
+          }
+        ]
+      }
+    ],
+    "source_files": {
+      "src/BufferCopy/DepthBufferToRDRAM.cpp": "f1334745cd9bc3a9e3d431a5a35e02b49e8e50fc64e2e26e63b7ec9f75bd3bbb",
+      "src/BufferCopy/RDRAMtoColorBuffer.cpp": "93aaa2d28dbb081c39f51bc1686d0b3435185c25ebcf706fd24c90f6ef329595",
+      "src/FrameBufferInfo.cpp": "d5e786077aadfe6c8e5b487ab94f27a63eb776b4a483eeececd530cc0e0f7a90",
+      "src/GLideNHQ/TxUtil.cpp": "9142491aaf5c06e779d9a1baa5b9c08df9732bba14adb91cdc8de7bedec096b5",
+      "src/Graphics/ColorBufferReader.cpp": "4015384f2feac926c1bf0f5b8fe5533a5544c08658202c45f4a84e503fb7a19b",
+      "src/Neon/RSP_LoadMatrixNeon.cpp": "61b361434a1c6e32464b4322495ad91be0792860d90527311bf46fa4a642c43c",
+      "src/RSP.h": "5a470db57e2867599194f9cf87fd3111021c9f9a3e8c1febab07539c7ed21a93",
+      "src/RSP_LoadMatrix.cpp": "20ef5bf6e186193c486b616f481e83b8c3c4e8329034d1539e2ce5136b581d1c",
+      "src/RSP_LoadMatrixX86.cpp": "fb615c862960925a34e122a25590451a7e449a591a46ccf00330ce3458a3eb13",
+      "src/Textures.h": "4c3e116ca402604917ee42b2ff5bfcebdad0746454e97af8b90bd55a30576409",
+      "src/gSP.cpp": "7636206b4d7324d4650900e56d3326470ec075b99a6c02e280654e6023c6fb63",
+      "src/uCodes/F5Indi_Naboo.cpp": "989ffdcf8c420a2fd494e9daa7ff3ade9adb1936699bfe537021ac5b3252c48d",
+      "src/uCodes/ZSort.cpp": "f4f8258bd255d64fcc2b99fd8192587b30502b3bc22195ce011d5c24771d709d",
+      "src/uCodes/ZSortBOSS.cpp": "15fbecf3809c7cd7e68327b2b3a38556f1cdfcbf475f211b1bb8c9d656ef9f97"
+    },
+    "excluded": [
+      "7f2a9c74be293ce1fc3855bb9bc6a7dbc07f27dd"
+    ]
+  },
+  "memoryComparisonBaseline": {
+    "pwaVersion": "999.0.0",
+    "embeddedCoreVersionSuffix": " de05184",
+    "files": {
+      "mupen64plus_next_libretro.js": "fa89aae938e49b6719fe8ea3b3d14616790f0e83018e97b28d292c63119ad824",
+      "mupen64plus_next_libretro.wasm": "8b6ef9df4030d7252bdbedb9539914f4034fdebc99edaa9151febf1adda5fb9d"
+    }
+  },
+  "memoryProfile": {
+    "id": "E-AS128",
+    "initialMemory": 805306368,
+    "stackSize": 134217728,
+    "allowMemoryGrowth": 1,
+    "base": "asyncify-as128/",
+    "asyncifyStackSize": 131072,
+    "comparisonBase": "E"
+  },
+  "sourceArchive": {
+    "path": "../source.tar.gz",
+    "sha256": "efd2963cc3546a9c2442419c08cb48600806737ad1a0830fa4c365c081b09ab7"
+  },
+  "comparison": {
+    "base": "E",
+    "baselineAsyncifyStackSize": 8192,
+    "asyncifyStackSize": 131072,
+    "onlyFinalLinkSettingChanged": true,
+    "wasmIdenticalToE": true,
+    "generatedJSOnlyStackSizeChanged": true,
+    "libcoFiberStackSize": 131072,
+    "libcoFiberStackChanged": false
+  }
+}

@@ -38,7 +38,7 @@ try{
  await page.locator('#game-screen').waitFor({state:'visible',timeout:60000});
  await page.waitForFunction(()=>__n64Test().emulator.running&&__n64Test().emulator.status().frames>10,null,{timeout:45000});
  result.boot=await page.evaluate(()=>__n64Test().emulator.status());
- const expectedMemory=c.memoryProfile||'A';assert.equal(result.boot.memoryProfile.id,expectedMemory);assert.equal(result.boot.initialMemoryBytes,(expectedMemory==='E'||expectedMemory==='F'?768:512)*1048576);if(result.boot.memoryProfile.allowMemoryGrowth)assert.ok(result.boot.memoryBytes>=result.boot.initialMemoryBytes);else assert.equal(result.boot.memoryBytes,result.boot.initialMemoryBytes);
+ const expectedMemory=c.memoryProfile||'A';assert.equal(result.boot.memoryProfile.id,expectedMemory);assert.equal(result.boot.initialMemoryBytes,(expectedMemory==='E'||expectedMemory==='F'||expectedMemory.startsWith('E-AS')?768:512)*1048576);if(result.boot.memoryProfile.allowMemoryGrowth)assert.ok(result.boot.memoryBytes>=result.boot.initialMemoryBytes);else assert.equal(result.boot.memoryBytes,result.boot.initialMemoryBytes);
  if(c.recordingOnly){
   const expectedEnabled=!c.logOff||!!c.checkpointProbe;
   result.recording=await page.evaluate(()=>{const e=__n64Test().emulator;return {log:!!e.log,checkpoints:!!e.checkpoints,session:e.lastSessionID,video:e.api.diagnostics().video,cpu:e.api.diagnostics().cpu};});
@@ -64,7 +64,45 @@ try{
    assert.equal(await page.locator('#n64-log-download').isDisabled(),!!c.logOff);assert.equal(await page.locator('#n64-log-delete').isDisabled(),true);
    const downloading=page.waitForEvent('download');await page.locator('#n64-checkpoint-download').click();await(await downloading).saveAs(c.output+'/checkpoint.n64repro');
   }
-  await page.locator('#n64-log-close').click();await page.locator('#stop-game').click();await page.locator('#n64-screen').waitFor({state:'visible'});
+  await page.locator('#n64-log-close').click();
+  if(c.checkpointProbe){
+   result.retries=[];
+   for(let retry=1;retry<=2;retry++){
+    await page.evaluate(async()=>{
+     const e=__n64Test().emulator,{CheckpointStore}=await import('./n64-checkpoint-store.js'),{inflateState}=await import('./n64-repro.js'),store=new CheckpointStore();
+     e.pause('retry-test');e.checkpoints.freeze('retry-test');await e.checkpoints.flush();
+     const latest=(await store.list(e.lastSessionID))[0],entry=await store.read(e.lastSessionID,latest.frame),raw=await inflateState(new Blob([entry.files['state.gz']]));store.db.close();
+     const marker=raw.findIndex((_,i)=>raw[i]===49&&raw[i+1]===66&&raw[i+2]===65&&raw[i+3]===76);if(marker<0)throw Error('guest marker missing');
+     window.retryCheck={checkpoint:latest.frame,expected:Array.from(raw.subarray(marker,marker+8)),marker,log:e.log,worker:e.log?.worker,session:e.lastSessionID,iframe:e.canvas,lock:__n64Test().run.record.lock.game_session_id,profile:e.activeMemoryProfile};
+     const resume=e.resume;e.resume=function(){retryCheck.actual=Array.from(this.api.exportState().subarray(marker,marker+8));this.resume=resume;return resume.call(this);};
+     // A trapped old runtime must not be asked for a battery save during recovery.
+     e.api.save=()=>{throw Error('old damaged instance save must not be read');};
+     e.memoryProfile='A';
+    });
+    await page.locator('#restart-n64-checkpoint').click();await page.evaluate(()=>__n64Test().operations);
+    const recovered=await page.evaluate(async()=>{const e=__n64Test().emulator,c=retryCheck;return {actual:c.actual,expected:c.expected,session:e.lastSessionID,sameLog:e.log===c.log,sameWorker:e.log?.worker===c.worker,newInstance:e.canvas!==c.iframe,running:e.running,generation:e.checkpoints.generation,profile:e.activeMemoryProfile,expectedProfile:c.profile,sameLock:__n64Test().run.record.lock.game_session_id===c.lock};});
+    assert.deepEqual(recovered.actual,recovered.expected,'guest RAM must rewind exactly');assert.equal(recovered.session,result.recording.session);assert.equal(recovered.sameLog,true);assert.equal(recovered.sameWorker,true);assert.equal(recovered.newInstance,true);assert.equal(recovered.running,true);assert.equal(recovered.sameLock,true);assert.equal(recovered.profile,recovered.expectedProfile);assert.equal(recovered.generation,retry);result.retries.push(recovered);
+    let savedGeneration=-1;
+    for(let poll=0;poll<300;poll++){
+     savedGeneration=await page.evaluate(async()=>{const e=__n64Test().emulator,{CheckpointStore}=await import('./n64-checkpoint-store.js'),store=new CheckpointStore();try{return (await store.list(e.lastSessionID))[0]?.metadata.generation??-1;}finally{store.db?.close();}});
+     if(savedGeneration===retry)break;await page.waitForTimeout(100);
+    }
+    assert.equal(savedGeneration,retry,'a new native checkpoint must commit after each retry');
+    result.retries.at(-1).beforeMenu=await page.evaluate(async()=>{const {CheckpointStore}=await import('./n64-checkpoint-store.js');return new CheckpointStore().list(__n64Test().emulator.lastSessionID);});
+    await page.locator('#open-game-menu').click();await page.evaluate(()=>__n64Test().operations);
+    result.retries.at(-1).afterMenu=await page.evaluate(async()=>{const {CheckpointStore}=await import('./n64-checkpoint-store.js');return new CheckpointStore().list(__n64Test().emulator.lastSessionID);});
+   }
+   await page.evaluate(async()=>{const e=__n64Test().emulator;e.memoryProfile=e.activeMemoryProfile;await e.log?.flush();});
+   await page.locator('#game-n64-logs').click();
+   await page.locator('#n64-log-list').selectOption(result.recording.session);
+   await page.waitForFunction(()=>document.querySelector('#n64-checkpoint-list').options[0]?.textContent.includes('再走2'));
+   const retryDownloading=page.waitForEvent('download');await page.locator('#n64-checkpoint-download').click();await(await retryDownloading).saveAs(c.output+'/checkpoint-retry.n64repro');
+   await page.locator('#n64-log-close').click();
+   if(!c.logOff){result.retryLog=await page.evaluate(async()=>{const {N64LogStore}=await import('./n64-log-store.js');return new N64LogStore().read(__n64Test().emulator.lastSessionID);});assert.equal(result.retryLog.events.filter(e=>e.kind==='checkpoint-retry-completed').length,2);assert.equal(result.retryLog.events.some(e=>e.kind==='session-ending'),false);for(let i=1;i<result.retryLog.events.length;i++)assert.ok(result.retryLog.events[i].seq>result.retryLog.events[i-1].seq);}
+  }else{
+   await page.locator('#restart-n64-checkpoint').click();await page.evaluate(()=>__n64Test().operations);assert.match(await page.locator('#status').textContent(),/保存済みステートがありません/);
+  }
+  await page.locator('#stop-game').click();await page.locator('#n64-screen').waitFor({state:'visible'});
   await page.evaluate(async()=>{await __n64Test().emulator.checkpointFinishing;await __n64Test().emulator.logFinishing;});
   result.savedTrials=await page.evaluate(async()=>{const {N64LogStore}=await import('./n64-log-store.js'),{CheckpointStore}=await import('./n64-checkpoint-store.js');return {logs:(await new N64LogStore().list()).length,runs:(await new CheckpointStore().listRuns()).length};});
   if(!c.logOff){result.logMemory=await page.evaluate(async id=>{const {N64LogStore}=await import('./n64-log-store.js');return (await new N64LogStore().read(id)).session.metadata.runtime;},result.recording.session);assert.equal(result.logMemory.memoryProfile.id,expectedMemory);assert.equal(result.logMemory.build.INITIAL_MEMORY,result.boot.initialMemoryBytes);}
@@ -181,5 +219,5 @@ try{
  }
 }
 }
-}catch(error){result.error=error.stack;result.status=await page.locator('#status').textContent().catch(()=>null);result.lastState=await page.evaluate(()=>{const d=__n64Test();return {running:d.emulator.running,ready:d.emulator.ready,enabled:d.n64Controller.enabled,sources:[...d.n64Controller.sources],runtime:d.emulator.status?.()};}).catch(()=>null);await page.screenshot({path:c.output+'/failure.png',fullPage:true}).catch(()=>{});process.exitCode=1;}
+}catch(error){result.error=error.stack;result.status=await page.locator('#status').textContent().catch(()=>null);result.failureLog=await page.evaluate(async()=>{const {N64LogStore}=await import('./n64-log-store.js');return new N64LogStore().read(__n64Test().emulator.lastSessionID);}).catch(()=>null);result.checkpointUI=await page.locator('#n64-checkpoint-list option').allTextContents().catch(()=>[]);result.latestCheckpoints=await page.evaluate(async()=>{const {CheckpointStore}=await import('./n64-checkpoint-store.js');return new CheckpointStore().list(__n64Test().emulator.lastSessionID);}).catch(()=>null);result.lastState=await page.evaluate(()=>{const d=__n64Test();return {running:d.emulator.running,ready:d.emulator.ready,enabled:d.n64Controller.enabled,sources:[...d.n64Controller.sources],runtime:d.emulator.status?.()};}).catch(()=>null);await page.screenshot({path:c.output+'/failure.png',fullPage:true}).catch(()=>{});process.exitCode=1;}
 finally{result.errors=errors;result.console=consoleLines;result.uploads=uploads;fs.writeFileSync(c.output+'/browser.json',JSON.stringify(result,null,2)+'\n');console.log(JSON.stringify({success:result.success,error:result.error,status:result.status,output:c.output}));await browser.close();}
