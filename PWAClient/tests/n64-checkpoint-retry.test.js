@@ -30,3 +30,12 @@ test('failed state import stays unready and cannot expose partial batteries to S
  const e={ready:true,slotCount:1,activeMemoryProfile:'E',loaded,log,checkpoints:cp,pause(){},async load(){this.ready=true;this.api={status:()=>({}),importState:async()=>{throw Error('invalid state');}};}};
  try{await assert.rejects(N64Emulator.prototype.restartCheckpoint.call(e),/invalid state/);assert.equal(e.ready,false);assert.equal(e.log,log);assert.equal(e.loaded,loaded);assert.equal(e.retrying,false);assert.throws(()=>N64Emulator.prototype.save.call(e),/開始されていません/);}finally{CheckpointStore.prototype.list=oldList;CheckpointStore.prototype.read=oldRead;}
 });
+
+test('automatic mode ignores ordinary guest TLB faults while capture guards and VI interval remain enforced',()=>{
+ const Original=globalThis.Worker;globalThis.Worker=class{messages=[];postMessage(m){this.messages.push(m);}terminate(){}};
+ try{
+  let allowed=false,reads=0;const api={diagnostics:()=>({cpu:{firstTlbFault:{captured:true}}}),status:()=>({frames:120}),exportState:()=>{reads++;return new Uint8Array(32);},save:()=>new Uint8Array(8),mempak:()=>new Uint8Array(8)};
+  const c=new N64Checkpoints({session:'automatic',metadata:{},freezeOnTLB:false,interval:120,limit:20,canCapture:()=>allowed});c.capture(api,120,()=>0);assert.equal(reads,0);allowed=true;c.capture(api,60,()=>0);assert.equal(reads,0);c.capture(api,120,()=>0);assert.equal(reads,1);assert.equal(c.active,true);assert.equal(c.worker.messages.find(m=>m.type==='capture').retentionLimit,20);
+  const manual=new N64Checkpoints({session:'manual',metadata:{}});manual.capture(api,60,()=>0);assert.equal(manual.active,false,'legacy diagnostic mode still freezes its first TLB history');assert.equal(reads,1);
+ }finally{globalThis.Worker=Original;}
+});

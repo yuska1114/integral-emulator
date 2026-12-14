@@ -177,8 +177,9 @@ export class SaveJournal {
   }
   storeMany(records) { return this.storage.putMany("saves",records); }
   removeMany(records) { return this.storage.removeMany("saves",records.map(record=>record.key)); }
-  async checkpointMany(records, data) {
+  async checkpointMany(records, data, {allowed=()=>true}={}) {
     const latest = await Promise.all(data.map(async bytes=>({data:encode(bytes),hash:await digest(bytes)})));
+    if(!allowed())return false;
     records.forEach((record,index)=>{record.latest=latest[index];});
     await this.storeMany(records);
   }
@@ -189,7 +190,8 @@ export class SaveJournal {
     record.latest = {data: encode(data), hash: await digest(data)};
     await this.store(record);
   }
-  async flush(record, server) {
+  async flush(record, server, {allowed=()=>true}={}) {
+    if(!allowed())return false;
     if (!record.pending && record.latest.hash !== record.baseHash) {
       record.pending = {
         request_id: crypto.randomUUID(), expected_revision: record.revision,
@@ -198,7 +200,8 @@ export class SaveJournal {
       };
       await this.store(record);
     }
-    if (!record.pending) return;
+    if(!allowed())return false;
+    if (!record.pending) return true;
     const pending = record.pending;
     const {hash, ...body} = pending;
     const result = await server.uploadSave(record.saveID, body);
@@ -207,6 +210,7 @@ export class SaveJournal {
     record.baseHash = hash;
     record.pending = null;
     await this.store(record);
+    return true;
   }
   reconciled(record, save, lock) {
     const next = structuredClone(record);

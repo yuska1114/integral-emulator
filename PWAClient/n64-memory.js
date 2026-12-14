@@ -7,7 +7,7 @@ export function memoryProfile(id='A'){const profile=MEMORY_PROFILES.find(p=>p.id
 export function runtimeURL(id,name){return new URL('./runtime/n64/'+memoryProfile(id).base+name,import.meta.url);}
 export function memoryLabel(p){if(p.asyncifyStackSize)return `${p.id}：Asyncify ${p.asyncifyStackSize/1024} KiB（E基準）`;return `${p.id}：${p.initialMemory/1048576} MiB / STACK ${p.stackSize/1048576} MiB / GROWTH ${p.allowMemoryGrowth}`;}
 export async function runtimeBuild(id='A'){
- const expected=memoryProfile(id),response=await fetch(runtimeURL(id,'provenance.json'));if(!response.ok)throw Error('N64 Runtimeの識別情報を読み込めません。');
+ const expected=memoryProfile(id),response=await fetch(runtimeURL(id,'provenance.json'),{signal:AbortSignal.timeout(15000)});if(!response.ok)throw Error('N64 Runtimeの識別情報を読み込めません。');
  const build=await response.json();
  if(Object.entries(expected).some(([k,v])=>build.memoryProfile?.[k]!==v)||(expected.asyncifyStackSize&&build.build.ASYNCIFY_STACK_SIZE!==expected.asyncifyStackSize)||build.build.INITIAL_MEMORY!==expected.initialMemory||build.build.STACK_SIZE!==expected.stackSize||build.build.ALLOW_MEMORY_GROWTH!==expected.allowMemoryGrowth)throw Error('N64メモリ設定とRuntimeが一致しません。アプリを更新してください。');
  return build;

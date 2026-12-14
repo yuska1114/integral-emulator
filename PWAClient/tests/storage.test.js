@@ -106,3 +106,16 @@ test("2SLOT journals reconcile a partial upload together and keep both saves whe
   assert.deepEqual(restored,before);assert.equal((await journal.list()).length,2);
   assert.ok(lost.request_id);await journal.removeMany(restored);assert.deepEqual(await journal.list(),[]);
 });
+
+
+test("SAV quarantine entered while making an upload durable prevents starting its PUT",async()=>{
+ const {journal,record,storage}=await fixture();await journal.checkpoint(record,new Uint8Array([1,2]));
+ let allowed=true,release,entered;const begun=new Promise(r=>{entered=r;}),waiting=new Promise(r=>{release=r;}),put=storage.put.bind(storage);
+ storage.put=async(...args)=>{await put(...args);entered();await waiting;};let uploads=0;
+ const task=journal.flush(record,{uploadSave:async()=>{uploads++;throw Error('must not start during quarantine');}},{allowed:()=>allowed});await begun;allowed=false;release();assert.equal(await task,false);assert.equal(uploads,0);assert.ok(record.pending);assert.equal(record.revision,1);
+ storage.put=put;allowed=true;await journal.flush(record,{uploadSave:async()=>({save:{revision:2,sha256:await digest(new Uint8Array([1,2]))}})},{allowed:()=>allowed});assert.equal(record.revision,2);assert.equal(record.pending,null);
+});
+test("quarantined group checkpoint cannot replace the last healthy batteries after digest yields",async()=>{
+ const {journal,record,storage}=await fixture(),before=structuredClone(record);let allowed=true;
+ const task=journal.checkpointMany([record],[new Uint8Array([1,2])],{allowed:()=>allowed});allowed=false;assert.equal(await task,false);assert.deepEqual(record,before);assert.deepEqual(await storage.get('saves',record.key),before);
+});

@@ -1,6 +1,6 @@
 {
   "private": true,
-  "version": "999.0.4",
+  "version": "999.0.8",
   "type": "module",
   "scripts": {
     "test": "node --test tests/*.test.js"

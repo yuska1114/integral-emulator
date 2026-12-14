@@ -7,7 +7,7 @@
   <meta name="theme-color" content="#14181c">
   <meta name="integral-api-base" content="../">
   <meta name="integral-room-gateway" content="/gb-room-relay">
-  <meta name="integral-pwa-version" content="999.0.4">
+  <meta name="integral-pwa-version" content="999.0.8">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <title>INTEGRAL EMULATOR</title>
   <link rel="manifest" href="./manifest.json">
@@ -107,16 +107,22 @@
       <button id="edit-layout">GB BUTTON LAYOUT</button>
       <p class="help">ドラッグで位置、スライダーで大きさを編集できます。縦画面と横画面は別々に記憶します。</p>
       <button id="gb-key-config" data-screen="keys">GB KEY CONFIG</button>
+      <button id="edit-n64-layout">N64 BUTTON LAYOUT</button>
+      <button id="n64-key-config" data-screen="n64-keys">N64 KEY CONFIG</button>
       <label>SGB MODE<select id="sgb-mode"><option value="enable">ON</option><option value="disable">OFF</option></select></label>
       <label>IR RELEASE DELAY<input id="ir-release-delay" type="number" inputmode="numeric" min="0" max="256" step="1" value="32"></label>
       <p class="help">0〜256 tick（8 MHz）、初期値32。SGB／IR設定は次回起動時に反映します。ROOMではHost側の設定を使用します。</p>
       <p class="help">標準マッピングの外部ゲームパッドに対応します。ゲーム画面でボタンを押して接続してください。</p>
-      <div class="settings-update-row"><button id="update-app">アプリを最新版に更新</button><span id="pwa-version" aria-label="PWAバージョン">999.0.4</span></div>
+      <div class="settings-update-row"><button id="update-app">アプリを最新版に更新</button><span id="pwa-version" aria-label="PWAバージョン">999.0.8</span></div>
       <button data-screen="main" class="quiet">BACK</button>
     </section>
     <section id="keys-screen" class="screen" hidden>
       <div id="key-settings"></div>
       <button data-screen="settings" class="quiet">BACK</button>
+    </section>
+    <section id="n64-keys-screen" class="screen" hidden>
+      <div id="n64-key-settings"></div>
+      <button id="n64-keys-reset">RESET</button><button data-screen="settings" class="quiet">BACK</button>
     </section>
     <section id="screenshots-screen" class="screen" hidden>
       <div id="screenshots"></div><button data-screen="main" class="quiet">BACK</button>
@@ -126,7 +132,7 @@
         <span>INTEGRAL EMULATOR</span>
         <button id="mark-n64-freeze" hidden aria-label="N64のフリーズを記録">記録</button><button id="open-game-menu" aria-label="ゲームメニュー" aria-controls="game-menu" aria-expanded="false">☰</button>
       </nav>
-      <div class="game-display"><canvas id="display" width="160" height="144" aria-label="Game Boy画面"></canvas><button id="resume-display" class="resume-overlay" aria-label="ゲームを再開" hidden><span aria-hidden="true">▶</span><small>タップして再開</small></button></div>
+      <div class="game-display"><p id="n64-recovery-status" class="n64-recovery-status" role="status" aria-live="polite" hidden></p><canvas id="display" width="160" height="144" aria-label="Game Boy画面"></canvas><button id="resume-display" class="resume-overlay" aria-label="ゲームを再開" hidden><span aria-hidden="true">▶</span><small>タップして再開</small></button></div>
       <div id="touch-controls" class="touch-controls" aria-label="タッチコントローラー">
         <div class="speed-buttons"><button data-key="8" aria-label="FAST">F</button><button data-key="9" aria-label="TURBO">T</button></div>
         <div class="main-controls">
@@ -137,9 +143,9 @@
       </div>
       <div id="n64-controls" class="n64-controls" aria-label="N64タッチコントローラー" hidden>
         <div class="n64-shoulders"><button data-n64-button="L" aria-label="L">L</button><button data-n64-button="Z" aria-label="Z">Z</button><button data-n64-button="START" aria-label="START">START</button><button data-n64-button="R" aria-label="R">R</button></div>
-        <div class="n64-dpad"><button data-n64-button="UP" aria-label="十字上">UP</button><button data-n64-button="LEFT" aria-label="十字左">LEFT</button><button data-n64-button="RIGHT" aria-label="十字右">RIGHT</button><button data-n64-button="DOWN" aria-label="十字下">DOWN</button></div>
+        <div class="dpad n64-dpad" data-n64-pad="dpad"><button data-n64-button="UP" aria-label="十字上">UP</button><button data-n64-button="LEFT" aria-label="十字左">LEFT</button><button data-n64-button="RIGHT" aria-label="十字右">RIGHT</button><button data-n64-button="DOWN" aria-label="十字下">DOWN</button></div>
         <div class="n64-stick" data-n64-stick role="group" aria-label="アナログスティック"><span></span></div>
-        <div class="n64-cbuttons"><button data-n64-button="CUP" aria-label="C上">CUP</button><button data-n64-button="CLEFT" aria-label="C左">CLEFT</button><button data-n64-button="CRIGHT" aria-label="C右">CRIGHT</button><button data-n64-button="CDOWN" aria-label="C下">CDOWN</button></div>
+        <div class="dpad n64-cbuttons" data-n64-pad="cbuttons"><button data-n64-button="CUP" aria-label="C上">CUP</button><button data-n64-button="CLEFT" aria-label="C左">CLEFT</button><button data-n64-button="CRIGHT" aria-label="C右">CRIGHT</button><button data-n64-button="CDOWN" aria-label="C下">CDOWN</button></div>
         <div class="n64-ab"><button data-n64-button="B" aria-label="B">B</button><button data-n64-button="A" aria-label="A">A</button></div>
       </div>
     </section>
@@ -171,6 +177,8 @@
       <div class="game-menu-header"><h2 id="n64-log-title">N64 診断ログ</h2><button id="n64-log-close" aria-label="ログ画面を閉じる">×</button></div>
       <label>N64 比較ランタイム（次回起動・RESETから）<select id="n64-memory-profile"></select></label>
       <label class="remember-login"><input id="n64-log-enabled" type="checkbox" checked>端末内にログを記録する（次回起動・RESETから）</label>
+      <label class="remember-login"><input id="n64-rollback-enabled" type="checkbox">自動ロールバック（開発版・次回起動／RESETから）</label>
+      <small>ON時はステートを記録し、異常時に自動復元します。復旧後30秒はSAV同期を保留します。iframe方式のため、メインスレッド自体が停止すると自動復旧できません。</small>
       <label class="remember-login"><input id="n64-checkpoint-enabled" type="checkbox">60fごとにステート記録（直近10回・次回起動・RESETから）</label>
       <small>ステートはゲームメモリ・SAV内容を含みます。端末内に保存し、自動送信はしません。</small>
       <p class="help">フリーズしたらゲーム画面上の「記録」を押してください。ステート記録中は履歴を固定します。描画設定は変えません。</p>

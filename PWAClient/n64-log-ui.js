@@ -13,7 +13,11 @@ export function mountN64LogUI(emulator){
   try{emulator.diagnosticsEnabled=localStorage.getItem(preference)!=='0';}catch{emulator.diagnosticsEnabled=true;}
   $('n64-log-enabled').checked=emulator.diagnosticsEnabled;
   try{emulator.checkpointsEnabled=localStorage.getItem('integral-n64-checkpoints')==='1';}catch{emulator.checkpointsEnabled=false;}
-  $('n64-checkpoint-enabled').checked=emulator.checkpointsEnabled;
+  try{emulator.rollbackEnabled=localStorage.getItem('integral-n64-rollback')==='1';}catch{emulator.rollbackEnabled=false;}
+  $('n64-rollback-enabled').checked=emulator.rollbackEnabled;
+  const rollbackControls=()=>{$('n64-checkpoint-enabled').checked=emulator.checkpointsEnabled||emulator.rollbackEnabled;$('n64-checkpoint-enabled').disabled=emulator.rollbackEnabled;};
+  rollbackControls();
+  $('n64-rollback-enabled').onchange=()=>{emulator.rollbackEnabled=$('n64-rollback-enabled').checked;try{localStorage.setItem('integral-n64-rollback',emulator.rollbackEnabled?'1':'0');}catch{}rollbackControls();status('次回N64起動・RESETから適用します。ON時はステート記録を有効にします。詳細ログは独立した設定です。');};
   $('n64-checkpoint-enabled').onchange=()=>{emulator.checkpointsEnabled=$('n64-checkpoint-enabled').checked;try{localStorage.setItem('integral-n64-checkpoints',emulator.checkpointsEnabled?'1':'0');}catch{}status('次回N64起動・RESETから適用します。ログとは独立した設定です。');};
   $('n64-log-enabled').onchange=()=>{emulator.diagnosticsEnabled=$('n64-log-enabled').checked;try{localStorage.setItem(preference,emulator.diagnosticsEnabled?'1':'0');}catch{}status('次回N64起動・RESETから適用します。');};
   const memorySelect=$('n64-memory-profile');memorySelect.replaceChildren(...MEMORY_PROFILES.map(p=>new Option(memoryLabel(p),p.id)));

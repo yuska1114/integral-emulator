@@ -167,39 +167,29 @@ html.editing-layout *, #layout-editor * { -webkit-user-select: none; user-select
 
 /* N64 has its own controls and WebGL lifetime; GB's 2D canvas stays intact. */
 .n64-runtime { display:block; background:#000; border:0; max-width:100%; max-height:100%; touch-action:none; }
-.n64-controls { position:absolute; top:var(--n64-controls-top,50%); left:0; width:100%; height:250px; min-height:0; padding:0 10px; touch-action:none; }
-.n64-controls button { position:absolute; padding:0; min-height:0; width:42px; height:42px; border:0; border-radius:50%; background:#555b61; color:#fff; touch-action:none; text-align:center; }
+.n64-controls { position:absolute; min-height:0; padding:0; touch-action:none; pointer-events:none; }
+.n64-controls .n64-shoulders,.n64-controls .n64-ab { display:contents; }
+.n64-controls button { position:absolute; padding:0; min-height:0; border:0; border-radius:50%; background:#555b61; color:#fff; touch-action:none; text-align:center; pointer-events:auto; }
 .n64-controls button::after { content:attr(data-label); display:grid; place-items:center; width:100%; height:100%; font-size:12px; pointer-events:none; }
 .n64-controls button.held { background:#28775a; }
-.n64-shoulders { position:absolute; inset:0 12px auto; height:34px; display:flex; justify-content:space-between; }
-.n64-shoulders button { position:static; width:20%; height:30px; border-radius:12px; }
-.n64-dpad { position:absolute; left:4%; top:48px; width:114px; height:114px; }
-.n64-dpad button, .n64-cbuttons button { width:36px; height:36px; border-radius:8px; }
-.n64-dpad [data-n64-button="UP"], .n64-cbuttons [data-n64-button="CUP"] { left:38px; top:0; }
-.n64-dpad [data-n64-button="LEFT"], .n64-cbuttons [data-n64-button="CLEFT"] { left:0; top:38px; }
-.n64-dpad [data-n64-button="RIGHT"], .n64-cbuttons [data-n64-button="CRIGHT"] { left:76px; top:38px; }
-.n64-dpad [data-n64-button="DOWN"], .n64-cbuttons [data-n64-button="CDOWN"] { left:38px; top:76px; }
-.n64-dpad button::after { font-size:9px; }
-.n64-cbuttons { position:absolute; right:4%; top:44px; width:114px; height:114px; }
-.n64-cbuttons button { background:#a78924; }
-.n64-ab { position:absolute; right:6%; bottom:4px; width:110px; height:52px; }
-.n64-ab [data-n64-button="A"] { right:0; background:#2d76aa; }
-.n64-ab [data-n64-button="B"] { left:0; background:#37825a; }
-.n64-ab button::after { font-size:21px; }
-.n64-stick { position:absolute; left:29%; bottom:2px; width:92px; height:92px; border-radius:50%; background:radial-gradient(circle,#81868b,#b5b9bc); border:2px solid #858c93; touch-action:none; }
-.n64-stick span { display:block; position:absolute; left:25px; top:25px; width:38px; height:38px; border-radius:50%; background:#525a63; box-shadow:0 2px 5px #0007; pointer-events:none; }
-.n64-controls *, .n64-controls *::after { -webkit-user-select:none !important; user-select:none !important; -webkit-touch-callout:none; }
+.n64-controls .dpad { position:absolute; pointer-events:auto; touch-action:none; --pad-color:#45484b; }
+.n64-controls .dpad::before { content:"";position:absolute;top:33.333%;left:33.333%;width:33.334%;height:33.334%;background:var(--pad-color);pointer-events:none; }
+.n64-controls .dpad button { background:var(--pad-color);border-radius:6px; }
+.n64-controls .dpad button::after { font-size:15px; }
+.n64-controls .dpad button.held { background:#28775a; }
+.n64-controls .n64-cbuttons { --pad-color:#e6ba36; }
+.n64-controls .n64-cbuttons button { color:#43350c; }
+.n64-controls .n64-cbuttons button.held { background:#bb8615; }
+.n64-controls .n64-shoulders button { border-radius:99px; }
+.n64-ab [data-n64-button="A"] { background:#2d76aa; }
+.n64-ab [data-n64-button="B"] { background:#37825a; }
+.n64-ab button::after { font-size:24px;font-weight:600; }
+.n64-stick { position:absolute;border-radius:50%;background:radial-gradient(circle,#81868b,#b5b9bc);border:2px solid #858c93;touch-action:none;pointer-events:auto; }
+.n64-stick span { display:block;position:absolute;left:29%;top:29%;width:42%;height:42%;border-radius:50%;background:#525a63;box-shadow:0 2px 5px #0007;pointer-events:none; }
+.n64-controls *, .n64-controls *::after { -webkit-user-select:none !important;user-select:none !important;-webkit-touch-callout:none; }
 @media (orientation:landscape) {
  .game-frame.n64-game { grid-template-columns:26% minmax(0,1fr) 26%; }
  .n64-game .game-display { padding-bottom:0; }
- .n64-controls { position:absolute; inset:50px 0 0; height:calc(100% - 50px); padding:0; pointer-events:none; }
- .n64-controls button,.n64-stick { pointer-events:auto; }
- .n64-shoulders { inset:0 8px auto; }
- .n64-shoulders button { width:12%; }.n64-shoulders [data-n64-button="START"]{position:absolute;left:44%;width:12%;bottom:auto;}
- .n64-shoulders [data-n64-button="Z"]{position:absolute;left:2%;top:38px;}
- .n64-dpad { left:1%; top:70px; bottom:auto; transform:scale(.75);transform-origin:top left; }
- .n64-stick{left:14%;bottom:6px;width:76px;height:76px;}.n64-stick span{left:17px;top:17px;}
- .n64-cbuttons{right:2%;top:42px;transform:scale(.75);transform-origin:top right;}.n64-ab{right:2%;bottom:5px;}
 }
 
 /* N64 logs remain usable after a reload and without a signed-in session. */
@@ -209,3 +199,6 @@ html.editing-layout *, #layout-editor * { -webkit-user-select: none; user-select
 #n64-log-live-status{display:block;margin-top:.6rem;overflow-wrap:anywhere}
 #mark-n64-freeze{flex:0 0 auto;font-size:.75rem;padding:.35rem .6rem}
 #n64-log-actions{border-top:1px solid var(--border,#445);margin-top:.6rem;padding-top:.6rem}
+
+.n64-recovery-status {position:absolute;z-index:6;left:4px;right:4px;top:4px;margin:0;padding:8px;background:#122b35ed;color:#e5f5ff;font:12px/1.4 sans-serif;pointer-events:none;border:1px solid #53818e;}
+.n64-recovery-status[data-phase="stopped"] {background:#462323ed;border-color:#bc6767;}

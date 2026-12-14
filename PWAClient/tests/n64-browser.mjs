@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import {verifyN64Recovery} from './n64-recovery-browser.mjs';
 import {verifyClockRecovery} from './clock-browser.mjs';
 import fs from 'node:fs';import assert from 'node:assert/strict';import {pathToFileURL} from 'node:url';
 const [configPath,pwPath]=process.argv.slice(2),c=JSON.parse(fs.readFileSync(configPath)),pw=await import(pathToFileURL(pwPath));
 const browser=await pw[c.browser].launch({headless:true,...(c.browser==='chromium'?{channel:'chrome',args:['--use-gl=angle','--use-angle=metal','--enable-gpu']}:{})});
 const context=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,serviceWorkers:'block'}),page=await context.newPage(),errors=[],consoleLines=[],uploads=[];let accept=true;
 page.setDefaultTimeout(20000);page.on('pageerror',error=>errors.push(error.message));page.on('console',message=>consoleLines.push({type:message.type(),text:message.text()}));page.on('dialog',dialog=>accept?dialog.accept():dialog.dismiss());page.on('request',request=>{if(request.method()==='PUT')uploads.push(request.url());});
-await context.route('**/app.js',async route=>{const response=await route.fetch();await route.fulfill({response,body:await response.text()+'\nglobalThis.__n64Test=()=>({run,emulator,n64Emulator,controller,n64Controller,screen,journal,server,settings,operations,maintain,perform});\n'});});
+await context.route('**/app.js',async route=>{const response=await route.fetch();await route.fulfill({response,body:await response.text()+'\nglobalThis.__n64Test=()=>({run,emulator,n64Emulator,controller,n64Controller,screen,journal,server,settings,operations,maintain,perform,n64Recovery,checkpoint});\n'});});
 const result={success:false,browser:c.browser};
 try{
  await page.goto(c.url);await page.locator('#username').fill('n64_pwa');await page.locator('#password').fill(c.password);await page.locator('#login-form button').click();await page.locator('#main-screen').waitFor({state:'visible'});
@@ -17,13 +18,14 @@ try{
  for(let id=1;id<=4;id++){
   await page.locator('#n64-screen details').evaluate(node=>node.open=true);await page.locator('#n64-tp'+id).selectOption(String(id+1));await page.locator('#attach-n64-tp'+id).click();await page.locator('#rom-file').setInputFiles(c.output+'/tp'+id+'.gb');await page.evaluate(()=>__n64Test().operations);
  }
- if(c.recordingOnly||c.memoryProfile){
+ if(c.recordingOnly||c.memoryProfile||c.recoveryProbe){
   await page.locator('#n64-prelaunch-logs').click();
   if(c.memoryProfile)await page.locator('#n64-memory-profile').selectOption(c.memoryProfile);
   await page.locator('#n64-log-enabled').setChecked(!c.logOff);
   await page.locator('#n64-checkpoint-enabled').setChecked(!!c.checkpointProbe);
   assert.equal(await page.locator('#n64-log-enabled').isChecked(),!c.logOff);
   assert.equal(await page.locator('#n64-checkpoint-enabled').isChecked(),!!c.checkpointProbe);
+  if(c.recoveryProbe){assert.equal(await page.locator('#n64-rollback-enabled').isChecked(),false);await page.locator('#n64-checkpoint-enabled').uncheck();await page.locator('#n64-rollback-enabled').check();assert.equal(await page.locator('#n64-checkpoint-enabled').isChecked(),true);assert.equal(await page.locator('#n64-checkpoint-enabled').isDisabled(),true);}
   await page.locator('#n64-log-close').click();
  }
  if(c.checkpointProbe)await page.evaluate(()=>__n64Test().n64Emulator.checkpointsEnabled=true);
@@ -39,7 +41,7 @@ try{
  await page.waitForFunction(()=>__n64Test().emulator.running&&__n64Test().emulator.status().frames>10,null,{timeout:45000});
  result.boot=await page.evaluate(()=>__n64Test().emulator.status());
  const expectedMemory=c.memoryProfile||'A';assert.equal(result.boot.memoryProfile.id,expectedMemory);assert.equal(result.boot.initialMemoryBytes,(expectedMemory==='E'||expectedMemory==='F'||expectedMemory.startsWith('E-AS')?768:512)*1048576);if(result.boot.memoryProfile.allowMemoryGrowth)assert.ok(result.boot.memoryBytes>=result.boot.initialMemoryBytes);else assert.equal(result.boot.memoryBytes,result.boot.initialMemoryBytes);
- if(c.recordingOnly){
+ if(c.recoveryProbe){result.recovery=await verifyN64Recovery({page,uploads,output:c.output,logOff:c.logOff});assert.deepEqual(errors,[]);result.success=true;}else if(c.recordingOnly){
   const expectedEnabled=!c.logOff||!!c.checkpointProbe;
   result.recording=await page.evaluate(()=>{const e=__n64Test().emulator;return {log:!!e.log,checkpoints:!!e.checkpoints,session:e.lastSessionID,video:e.api.diagnostics().video,cpu:e.api.diagnostics().cpu};});
   assert.equal(result.recording.log,!c.logOff);assert.equal(result.recording.checkpoints,!!c.checkpointProbe);

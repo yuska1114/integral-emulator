@@ -2,22 +2,24 @@
 // Isolated WASM lifetime, optional diagnostics and opt-in checkpoint capture.
 import {memoryProfile,runtimeURL} from './n64-memory.js';
 const selectedMemory=memoryProfile(new URLSearchParams(location.hash.slice(1)).get('memory')||'A');
-let initialMemoryBytes=null;
+let initialMemoryBytes=null,closed=false;
 import {cartridgeSave,transferBattery,transferSave} from './n64-save.js';
 import {readVideoProbe} from './n64-video-probe.js';
 import {readCpuProbe} from './n64-cpu-probe.js';
 let M,original,transfers=[],audio,sources=new Set(),audioListeners=[],onError=()=>{},gl,record=()=>{},reportingFault=false,scheduledUntil=0,effectiveOptions=null,stateWaiter=null;
 const canvas=document.querySelector('canvas'),nativeGet=HTMLCanvasElement.prototype.getContext;
+const nativeAudioContext=window.AudioContext,nativeWebkitAudioContext=window.webkitAudioContext;
 HTMLCanvasElement.prototype.getContext=function(kind,options){const result=nativeGet.call(this,kind,kind==='webgl2'?{...options,preserveDrawingBuffer:true}:options);if(kind==='webgl2')gl=result;return result;};
 function diagnostic(kind,value){try{record(kind,{runtimeMs:performance.now(),...value});}catch{}}
 const fault=(error,location={})=>{
+  if(closed)return;
   diagnostic('exception',{name:error?.name||'Error',message:error?.message||String(error),stack:error?.stack||'',...location});
-  if(!reportingFault){reportingFault=true;onError(error instanceof Error?error:new Error(String(error)));}
+  if(!reportingFault){reportingFault=true;onError(Object.assign(error instanceof Error?error:new Error(String(error)),{recoveryKind:location.kind||'runtime-exception'}));}
 };
 window.addEventListener('error',event=>fault(event.error||event.message,{filename:event.filename,line:event.lineno,column:event.colno}));window.addEventListener('unhandledrejection',event=>fault(event.reason));
 const originalConsole={warn:console.warn.bind(console),error:console.error.bind(console)};
 for(const level of ['warn','error'])console[level]=(...args)=>{if(args[0]!=='[N64]')diagnostic('console',{level,message:args.map(value=>value?.stack||String(value)).join(' ').slice(0,24000)});originalConsole[level](...args);};
-canvas.addEventListener('webglcontextlost',event=>{event.preventDefault();fault(new Error('N64の描画コンテキストが失われました。EXITでSAVを保存してください。'));});
+canvas.addEventListener('webglcontextlost',event=>{event.preventDefault();fault(new Error('N64の描画コンテキストが失われました。'),{kind:'webgl-context-lost'});});
 for(const type of ['contextmenu','selectstart','dragstart','gesturestart','gesturechange','gestureend','touchmove'])window.addEventListener(type,event=>{if(event.cancelable)event.preventDefault();},{passive:false});
 for(const type of ['keydown','keyup'])window.addEventListener(type,event=>{event.preventDefault();event.stopImmediatePropagation();parent.document.querySelector('#n64-controls').dispatchEvent(new parent.KeyboardEvent(type,{code:event.code,repeat:event.repeat,bubbles:true}));},true);
 function mkdir(path){if(!M.FS.analyzePath(path).exists)M.FS.mkdir(path);}
@@ -45,7 +47,9 @@ window.n64Runtime={
     }});
     window.AudioContext=function(){return proxy;};window.webkitAudioContext=window.AudioContext;
     await new Promise((resolve,reject)=>{const script=document.createElement('script');script.src=runtimeURL(selectedMemory.id,'mupen64plus_next_libretro.js').href;script.onload=resolve;script.onerror=()=>reject(Error('N64 Runtimeを取得できません。ネットワーク接続を確認してください。'));document.head.append(script);});
+    if(closed)throw Error('N64 Runtimeは終了しました。');
     M=await window.EJS_Runtime({noInitialRun:true,canvas,integralCheckpointFrame:frame=>checkpointFrame?.(frame),integralStateLoaded:ok=>{M._toggleMainLoop(0);clearAudio();stateWaiter?.(!!ok);},print:message=>diagnostic('stdout',{message:String(message).slice(0,2400)}),printErr:message=>{diagnostic('stderr',{message:String(message).slice(0,2400)});console.warn('[N64]',message);},callbacks:{},parent:document.body,getSavExt:()=>'.srm',locateFile:name=>runtimeURL(selectedMemory.id,name).href,onAbort:reason=>fault(new Error('N64 Runtime: '+reason+(String(reason).includes('OOM')?`（設定${selectedMemory.id}：初期${selectedMemory.initialMemory/1048576} MiB・拡張${selectedMemory.allowMemoryGrowth?'あり':'なし'}でメモリ不足。別の設定で再起動してください。）`:'')))});
+    if(closed)throw Error('N64 Runtimeは終了しました。');
     initialMemoryBytes=M.HEAPU8.byteLength;
     if(initialMemoryBytes!==selectedMemory.initialMemory)throw Error('N64 Runtimeの初期メモリ容量が一致しません。');
     diagnostic('memory-initialized',{profile:selectedMemory,initialMemoryBytes});
@@ -82,6 +86,7 @@ window.n64Runtime={
     return this.status();
   },
   status(){const options=M?._get_core_options_json?.();return {memoryProfile:selectedMemory,initialMemoryBytes,memoryBytes:M?.HEAPU8?.byteLength,frames:M?._get_current_frame_count(),webgl2:!!gl,attributes:gl?.getContextAttributes(),cartridgeType:M?._integral_n64_cart_type(),transfer:transfers.map((battery,id)=>battery?{ready:!!M._integral_n64_tp_ready(id),size:M._integral_n64_tp_size(id)}:null),effectiveCoreOptions:options?Object.fromEntries(JSON.parse(M.UTF8ToString(options)).options.map(option=>[option.key,option.current])):null};},
+  progress(){let frames=null,sampleError=null;try{frames=M?._get_current_frame_count();}catch(error){sampleError={message:error.message};}return {frames,sampleError,video:readVideoProbe(M),webgl:{lost:gl?.isContextLost()}};},
   diagnostics(){
     let frames=null,sampleError=null;
     try{frames=M?._get_current_frame_count();}catch(error){sampleError={message:error.message,stack:error.stack};}
@@ -100,10 +105,10 @@ window.n64Runtime={
     if(bytes.length<32||bytes.length>32*1024*1024)throw new Error('ステートサイズが不正です。');
     this.pause();M.FS.writeFile('/replay.state',bytes);const path=M.stringToNewUTF8('/replay.state');
     const completion=new Promise((resolve,reject)=>{const timer=setTimeout(()=>{stateWaiter=null;this.pause();reject(new Error('ステート読込タイムアウト'));},20000);stateWaiter=ok=>{clearTimeout(timer);stateWaiter=null;ok?resolve():reject(new Error('ステートの復元に失敗しました。'));};});
-    try{M._load_state(path,0);}finally{M._free(path);}M._toggleMainLoop(1);await completion;
+    try{try{M._load_state(path,0);}finally{M._free(path);}M._toggleMainLoop(1);await completion;}catch(error){stateWaiter?.(false);await completion.catch(()=>{});throw error;}
   },
   display(mode){canvas.style.imageRendering=mode==='pixelated'?'pixelated':'auto';},
-  pause(){M?._toggleMainLoop(0);clearAudio();},
+  pause(){try{M?._toggleMainLoop(0);}finally{clearAudio();}},
   resume(){M._integral_n64_clear_audio();M._toggleMainLoop(1);},
   save(index=0){
     if(index===0){const length=M._integral_n64_cart_size();return cartridgeSave(original,M._integral_n64_cart_type(),readMemory(M._integral_n64_cart_ptr(),length));}
@@ -112,5 +117,17 @@ window.n64Runtime={
   },
   mempak(){return readMemory(M._integral_n64_mempak_ptr(),131072);},
   screenshot(){return new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(new Error('N64の画像を取得できません。'))));},
-  close(){this.pause();diagnostic('closed',{});record=()=>{};for(const [type,callback] of audioListeners)audio.removeEventListener(type,callback);audioListeners=[];onError=()=>{};Object.assign(console,originalConsole);},
+  close(){
+    if(closed)return;closed=true;
+    try{this.pause();}finally{
+      try{clearAudio();}catch{}
+      for(const [type,callback] of audioListeners)audio?.removeEventListener(type,callback);audioListeners=[];
+      try{gl?.getExtension('WEBGL_lose_context')?.loseContext();}catch{}
+      diagnostic('closed',{audioListeners:0,sources:sources.size});record=()=>{};stateWaiter?.(false);stateWaiter=null;onError=()=>{};
+      if(M){M.integralCheckpointFrame=null;M.integralStateLoaded=null;M.integralReplayBeforeFrame=null;}
+      M=null;original=null;transfers=[];audio=null;gl=null;effectiveOptions=null;sources.clear();
+      window.EJS_Runtime=null;window.AudioContext=nativeAudioContext;window.webkitAudioContext=nativeWebkitAudioContext;
+      HTMLCanvasElement.prototype.getContext=nativeGet;canvas.width=0;canvas.height=0;Object.assign(console,originalConsole);
+    }
+  },
 };

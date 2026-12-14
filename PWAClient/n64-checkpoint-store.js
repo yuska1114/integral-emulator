@@ -30,9 +30,9 @@ export class CheckpointStore {
   s.put(state);const {files,...metadata}=state;catalog.put(metadata);
   // Prune using small catalogue rows. Never clone/decompress all saved states per frame.
   const r=catalog.getAll();r.onsuccess=()=>{
-   const rows=r.result.sort((a,b)=>b.created-a.created||b.frame-a.frame),per=new Map();let bytes=0;
-   for(const row of rows){const count=(per.get(row.session)||0)+1;per.set(row.session,count);
-    if(count>10||bytes+row.bytes>192*1024*1024){s.delete([row.session,row.frame]);catalog.delete([row.session,row.frame]);}else bytes+=row.bytes;
+   const rows=r.result.sort((a,b)=>b.created-a.created||b.frame-a.frame),per=new Map(),limits=new Map();let bytes=0;
+   for(const row of rows){if(!limits.has(row.session))limits.set(row.session,row.retentionLimit||10);const count=(per.get(row.session)||0)+1;per.set(row.session,count);
+    if(count>limits.get(row.session)||bytes+row.bytes>192*1024*1024){s.delete([row.session,row.frame]);catalog.delete([row.session,row.frame]);}else bytes+=row.bytes;
    }
   };await p;
  }

@@ -1,13 +1,26 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 export const N64_BUTTONS={A:0,B:1,L:2,START:3,UP:4,DOWN:5,LEFT:6,RIGHT:7,CDOWN:8,CUP:9,CLEFT:10,CRIGHT:11,Z:12,R:13};
-const KEYS={KeyJ:'A',KeyK:'B',Enter:'START',Space:'Z',KeyQ:'L',KeyE:'R',ArrowUp:'UP',ArrowDown:'DOWN',ArrowLeft:'LEFT',ArrowRight:'RIGHT',KeyI:'CUP',KeyL:'CDOWN',KeyU:'CLEFT',KeyO:'CRIGHT'};
+export const N64_KEY_ACTIONS=['A','B','START','Z','L','R','UP','DOWN','LEFT','RIGHT','CUP','CDOWN','CLEFT','CRIGHT','STICK_UP','STICK_DOWN','STICK_LEFT','STICK_RIGHT'];
+export const N64_DEFAULT_KEYS=Object.freeze({A:'KeyJ',B:'KeyK',START:'Enter',Z:'Space',L:'KeyQ',R:'KeyE',UP:'ArrowUp',DOWN:'ArrowDown',LEFT:'ArrowLeft',RIGHT:'ArrowRight',CUP:'KeyI',CDOWN:'KeyL',CLEFT:'KeyU',CRIGHT:'KeyO',STICK_UP:'KeyW',STICK_DOWN:'KeyS',STICK_LEFT:'KeyA',STICK_RIGHT:'KeyD'});
+export function normalizeN64Keys(saved){
+ const result={},used=new Set();
+ for(const action of N64_KEY_ACTIONS){const requested=saved?.[action],candidate=typeof requested==='string'&&/^[A-Za-z][A-Za-z0-9]{0,39}$/.test(requested)&&!['Escape','Unidentified'].includes(requested)&&!used.has(requested)?requested:N64_DEFAULT_KEYS[action];const code=!used.has(candidate)?candidate:Object.values(N64_DEFAULT_KEYS).find(key=>!used.has(key));result[action]=code;used.add(code);}
+ return result;
+}
 export class N64Controller {
   constructor(root,input){
-    this.root=root;this.input=input;this.enabled=false;this.sources=new Map();this.axes=new Map();this.keys=new Set();this.stickPointer=null;
+    this.root=root;this.input=input;this.enabled=false;this.sources=new Map();this.axes=new Map();this.keys=new Set();this.stickPointer=null;this.padPointers=new Map();this.keyBindings=normalizeN64Keys();this.capture=null;
     for(const button of root.querySelectorAll('[data-n64-button]')){
-      button.dataset.label=button.dataset.n64Button;button.textContent='';
+      button.dataset.label=({UP:'▲',DOWN:'▼',LEFT:'◀',RIGHT:'▶',CUP:'▲',CDOWN:'▼',CLEFT:'◀',CRIGHT:'▶'})[button.dataset.n64Button]||button.dataset.n64Button;button.textContent='';
+      if(button.closest('[data-n64-pad]'))continue;
       button.addEventListener('pointerdown',event=>{event.preventDefault();if(!this.enabled||event.button>0)return;button.setPointerCapture(event.pointerId);this.setButton('touch-'+event.pointerId,button.dataset.n64Button,true);});
       for(const type of ['pointerup','pointercancel','lostpointercapture'])button.addEventListener(type,event=>{event.preventDefault();this.setButton('touch-'+event.pointerId,button.dataset.n64Button,false);});
+    }
+    for(const pad of root.querySelectorAll('[data-n64-pad]')){
+      const move=event=>{const hit=document.elementFromPoint(event.clientX,event.clientY)?.closest('[data-n64-button]'),source='touch-pad-'+event.pointerId,previous=this.sources.get(source);if(hit&&pad.contains(hit))this.setButton(source,hit.dataset.n64Button,true);else if(previous)this.setButton(source,previous.name,false);};
+      pad.addEventListener('pointerdown',event=>{event.preventDefault();if(!this.enabled||event.button>0)return;this.padPointers.set(event.pointerId,pad);pad.setPointerCapture(event.pointerId);move(event);});
+      pad.addEventListener('pointermove',event=>{if(this.padPointers.get(event.pointerId)===pad){event.preventDefault();move(event);}});
+      for(const type of ['pointerup','pointercancel','lostpointercapture'])pad.addEventListener(type,event=>{this.padPointers.delete(event.pointerId);const source='touch-pad-'+event.pointerId,previous=this.sources.get(source);if(previous)this.setButton(source,previous.name,false);});
     }
     this.pad=root.querySelector('[data-n64-stick]');this.knob=this.pad.querySelector('span');
     this.pad.addEventListener('pointerdown',event=>{event.preventDefault();if(!this.enabled||this.stickPointer!==null||event.button>0)return;this.stickPointer=event.pointerId;this.pad.setPointerCapture(event.pointerId);this.move(event);});
@@ -22,6 +35,7 @@ export class N64Controller {
   setButton(source,name,down,player=0){
     if(down&&!this.enabled)return;
     const previous=this.sources.get(source);if((!down&&!previous)||(down&&previous?.name===name&&previous.player===player))return;
+    if(down&&previous&&(previous.name!==name||previous.player!==player))this.setButton(source,previous.name,false,previous.player);
     const before=this.held(name,player);
     down?this.sources.set(source,{name,player}):this.sources.delete(source);
     const held=this.held(name,player);if(before===held)return;
@@ -34,13 +48,16 @@ export class N64Controller {
     const length=Math.hypot(x,y);if(length>1){x/=length;y/=length;}
     const key=`${Math.round(x*32767)},${Math.round(y*32767)}`;this.lastAxes??=[];if(this.lastAxes[player]===key)return;this.lastAxes[player]=key;
     for(const [id,value] of [[16,Math.max(0,x)],[17,Math.max(0,-x)],[18,Math.max(0,-y)],[19,Math.max(0,y)]])this.input(player,id,Math.round(value*32767));
-    if(player===0)this.knob.style.transform=`translate(${x*26}px,${-y*26}px)`;
+    if(player===0)this.knob.style.transform=`translate(${x*68}%,${-y*68}%)`;
   }
   move(event){const box=this.pad.getBoundingClientRect(),radius=box.width/2;this.setAxes('touch',[(event.clientX-box.left-radius)/(radius*.7),-(event.clientY-box.top-radius)/(radius*.7)]);}
+  setKeys(saved){this.clear();this.keyBindings=normalizeN64Keys(saved);return {...this.keyBindings};}
   key(event,down){
+    if(down&&this.capture){event.preventDefault();event.stopImmediatePropagation();const capture=this.capture;this.capture=null;capture(event.code==='Escape'?null:event.code);return;}
     if(!this.enabled||/^(INPUT|SELECT|TEXTAREA)$/.test(event.target?.tagName))return;
-    if(KEYS[event.code]){event.preventDefault();this.setButton('key-'+event.code,KEYS[event.code],down);}
-    if(['KeyW','KeyA','KeyS','KeyD'].includes(event.code)){event.preventDefault();down?this.keys.add(event.code):this.keys.delete(event.code);this.setAxes('keys',[(this.keys.has('KeyD')?1:0)-(this.keys.has('KeyA')?1:0),(this.keys.has('KeyW')?1:0)-(this.keys.has('KeyS')?1:0)]);}
+    const action=N64_KEY_ACTIONS.find(action=>this.keyBindings[action]===event.code);if(!action)return;event.preventDefault();
+    if(action.startsWith('STICK_')){down?this.keys.add(event.code):this.keys.delete(event.code);const held=action=>this.keys.has(this.keyBindings[action])?1:0;this.setAxes('keys',[held('STICK_RIGHT')-held('STICK_LEFT'),held('STICK_UP')-held('STICK_DOWN')]);}
+    else this.setButton('key-'+event.code,action,down);
   }
   poll(){
     if(!this.enabled)return;
@@ -53,5 +70,5 @@ export class N64Controller {
     }
     this.timer=requestAnimationFrame(()=>this.poll());
   }
-  clear(){for(const [source,{name,player}] of [...this.sources])this.setButton(source,name,false,player);this.keys.clear();this.axes.clear();this.stickPointer=null;for(let player=0;player<4;player++)this.sendAxes(player);}
+  clear(){for(const [source,{name,player}] of [...this.sources])this.setButton(source,name,false,player);this.keys.clear();this.axes.clear();this.stickPointer=null;this.padPointers.clear();for(let player=0;player<4;player++)this.sendAxes(player);}
 }

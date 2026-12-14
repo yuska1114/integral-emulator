@@ -10,9 +10,12 @@ import {Controller, DEFAULT_KEYS, KEY_NAMES} from "./controller.js";
 import {ButtonLayout, normalizeLayout} from "./layout.js";
 import {mountRoomUI} from "./room-ui.js";
 import {N64Emulator} from "./n64-emulator.js";
-import {N64Controller} from "./n64-controller.js";
+import {N64Controller,N64_KEY_ACTIONS,N64_DEFAULT_KEYS,normalizeN64Keys} from "./n64-controller.js";
+import {N64_LAYOUT_PROFILE} from "./n64-layout.js";
 import {runtimeBuild as loadN64RuntimeBuild} from './n64-memory.js';
 import {mountN64LogUI} from "./n64-log-ui.js";
+import {N64Recovery} from "./n64-recovery.js";
+import {rememberN64Exit,takeN64Exit,confirmN64Stopped} from "./n64-exit-return.js";
 
 const $ = selector => document.querySelector(selector);
 const pwaVersion = document.querySelector('meta[name="integral-pwa-version"]').content;
@@ -28,9 +31,11 @@ let screen = "login", fileAction = null;
 let resumeAfterMenu = false;
 let gameHasError = false;
 let resumePending = false;
-const DEFAULT_SETTINGS = {volume: 0.7, display: "pixelated", keys: DEFAULT_KEYS, ...gbRuntimeOptions()};
+const DEFAULT_SETTINGS = {volume: 0.7, display: "pixelated", keys: DEFAULT_KEYS, n64Keys:N64_DEFAULT_KEYS, ...gbRuntimeOptions()};
 let settings = structuredClone(DEFAULT_SETTINGS);
 let operations = Promise.resolve();
+let n64ROMsReady=false;
+let n64ExitReloading=false;
 const controller = new Controller($("#touch-controls"), () => Boolean(run && run.kind!=="n64" && emulator.running && !$("#game-menu").open));
 const layout = new ButtonLayout($("#touch-controls"), () => settings.layouts, async layouts => { settings.layouts = layouts; await saveSettings(); });
 const gbEmulator = new Emulator($("#display"), () => controller.mask(), error => {
@@ -39,9 +44,44 @@ const gbEmulator = new Emulator($("#display"), () => controller.mask(), error =>
 let emulator = gbEmulator;
 const n64Emulator = new N64Emulator($("#game-screen .game-display"), error=>perform(()=>{throw error;}));
 const n64Controller = new N64Controller($("#n64-controls"),(player,id,value)=>n64Emulator.input(player,id,value));
+const n64Layout=new ButtonLayout($("#n64-controls"),()=>settings.n64Layouts,async layouts=>{settings.n64Layouts=layouts;await saveSettings();},N64_LAYOUT_PROFILE);
 n64Emulator.clock = () => server.clock.nowUS();
 const n64LogUI=mountN64LogUI(n64Emulator);
 n64Emulator.runtimeBuildForProfile=id=>loadN64RuntimeBuild(id).then(p=>({abi:p.abi,files:p.files,settings:p.settings,build:p.build,memoryProfile:p.memoryProfile,sourceArchive:p.sourceArchive||null,diagnostics:p.diagnostics||null,gliden64_backports:p.gliden64_backports||null,sources:Object.fromEntries(Object.entries(p.sources||{}).map(([k,v])=>[k,v.commit])),pwaVersion}));
+const n64Recovery=new N64Recovery(n64Emulator,{queue:job=>perform(job),prepare:prepareN64Recovery,restored:()=>{
+  gameHasError=false;resumeAfterMenu=false;
+  if(!document.hidden&&screen==="game"&&!$("#game-menu").open&&navigator.onLine&&n64Emulator.audio?.state==="running")n64Emulator.resume();
+  $("#pause").textContent=n64Emulator.running?"PAUSE":"RESUME";updateResumeOverlay();
+},changed:updateN64RecoveryUI});
+n64Emulator.recovery=n64Recovery;
+n64Emulator.onCloseStateChange=updateN64ClosingUI;
+function updateN64StartButton(){
+  const button=$("#start-n64");button.disabled=n64ExitReloading||!n64ROMsReady||!!n64Emulator.closing||!!n64Emulator.closeError;
+  button.textContent=n64ExitReloading?"再読み込み中…":n64Emulator.closing?"終了処理中…":n64Emulator.closeError?"終了処理エラー":"START";
+}
+function updateN64ClosingUI(){updateN64StartButton();updateN64RecoveryUI({phase:n64Recovery.phase,active:n64Recovery.active,text:n64Recovery.text});}
+function n64SAVHeld(){return run?.kind==="n64"&&(n64Recovery.holdsSAV||n64Emulator.faulted||!n64Emulator.ready);}
+function updateN64RecoveryUI(info){
+  const notice=$("#n64-recovery-status");notice.hidden=!(run?.kind==="n64"&&info.active&&info.text);notice.textContent=info.text;notice.dataset.phase=info.phase;
+  for(const id of ['pause','reset-game','restart-n64-checkpoint','stop-game','open-game-menu'])$("#"+id).disabled=run?.kind==="n64"&&(info.phase==="recovering"||n64Emulator.closing);
+  $("#save-game").disabled=Boolean(run?.record.mobile)||n64SAVHeld();
+  if(run?.kind==="n64"&&info.phase==="stopped"){resumeAfterMenu=false;gameHasError=true;}
+  updateResumeOverlay();
+}
+let n64LeaseJob=null;
+async function keepN64RecoveryLease(){
+  const current=run;if(current?.kind!=="n64")throw Error('N64の実行セッションがありません。');
+  if(n64LeaseJob?.run===current)return n64LeaseJob.promise;
+  const job={run:current};n64LeaseJob=job;
+  job.promise=(async()=>{const lock=(await server.heartbeat(current.record.lock)).game_session;if(run!==current)throw Error('N64セッションが変更されました。');for(const record of current.records)record.lock=lock;})().finally(()=>{if(n64LeaseJob===job)n64LeaseJob=null;});
+  return job.promise;
+}
+async function prepareN64Recovery(){
+  const current=run;if(current?.kind!=="n64")throw Error('N64の実行セッションがありません。');
+  await server.synchronizeClock();const status=await server.status(),lock=status.game_session;
+  if(run!==current||!status.active||!lock.is_owner_auth_session||lock.game_session_id!==current.record.lock.game_session_id||lock.fencing_token!==current.record.lock.fencing_token||lock.save_bindings.length!==current.records.length||!lock.save_bindings.every(b=>current.records.some(r=>r.saveID===b.save_id)))throw Error('SAVロックを確認できません。自動で新しいセッションは作成しません。');
+  await keepN64RecoveryLease();
+}
 function clearControls(){controller.clear();n64Controller.clear();}
 const mobileEmulator = new MobileEmulator($("#display"), () => controller.mask(), error => perform(() => {throw error;}));
 for (const core of [gbEmulator,mobileEmulator]) {
@@ -50,7 +90,7 @@ for (const core of [gbEmulator,mobileEmulator]) {
   core.onGeometry = () => {layout.apply();updateResumeOverlay();};
   core.onStateChange = updateResumeOverlay;
 }
-n64Emulator.onGeometry=updateResumeOverlay;
+n64Emulator.onGeometry=()=>{n64Layout.apply();updateResumeOverlay();};
 n64Emulator.onStateChange=updateResumeOverlay;
 const mobileSessions = () => new MobileSessions(server,storage,scope);
 let mobileScenarios = [];
@@ -121,7 +161,7 @@ function show(name) {
   if (name !== "login" && !user) return;
   if (user?.must_change_password && name !== "password") name = "password";
   for (const element of document.querySelectorAll(".screen")) element.hidden = element.id !== `${name}-screen`;
-  const titles = {login: "LOGIN", password: "CHANGE PASSWORD", main: "MAIN MENU", play: "PLAY GAME", gb: "GB MODE", n64:"N64 MODE", mobile: "MOBILE MODE", rom: "ROM REGISTER", settings: "SETTINGS", keys: "GB KEY CONFIG", screenshots: "SCREENSHOTS", "room-create":"CREATE ROOM", "room-join":"JOIN ROOM", room:"LINK CABLE ROOM", "room-game":"GB ROOM", game:run?.kind==="n64"?"N64 MODE": run?.record.mobile ? "MOBILE MODE" : `GB MODE · ${run?.slots.length || 1} SLOT`};
+  const titles = {login: "LOGIN", password: "CHANGE PASSWORD", main: "MAIN MENU", play: "PLAY GAME", gb: "GB MODE", n64:"N64 MODE", mobile: "MOBILE MODE", rom: "ROM REGISTER", settings: "SETTINGS", keys: "GB KEY CONFIG", "n64-keys":"N64 KEY CONFIG", screenshots: "SCREENSHOTS", "room-create":"CREATE ROOM", "room-join":"JOIN ROOM", room:"LINK CABLE ROOM", "room-game":"GB ROOM", game:run?.kind==="n64"?"N64 MODE": run?.record.mobile ? "MOBILE MODE" : `GB MODE · ${run?.slots.length || 1} SLOT`};
   $("#screen-title").textContent = titles[name];
   if (["room-create", "room-join", "room"].includes(name)) message("");
   screen = name;
@@ -137,15 +177,16 @@ function show(name) {
   if (name === "game") {
     $("#game-recovery").append($("#recovery"));
     window.scrollTo(0, 0);
-    layout.apply();
+    (n64?n64Layout:layout).apply();
     emulator.fitDisplay();
   } else {
     $("#game-menu").close();
     $("#open-game-menu").setAttribute("aria-expanded", "false");
     $("#recovery-home").append($("#recovery"));
   }
-  controller.capture = null;
+  controller.capture = null;n64Controller.capture=null;
   if (name === "keys") renderKeys();
+  if (name === "n64-keys") renderN64Keys();
   updateResumeOverlay();
   document.querySelector(`#${name}-screen button:not(:disabled)`)?.focus({preventScroll: true});
 }
@@ -166,8 +207,8 @@ function updateResumeOverlay() {
   overlay.hidden=!(screen==="game" && run && emulator.ready && !emulator.running && !$("#game-menu").open);
   if(overlay.hidden)return;
   const finalizing=run.record.mobile?.cleanExit || run.record.mobile?.runtimeFailed;
-  overlay.disabled=resumePending || Boolean(finalizing);
-  overlay.querySelector("small").textContent=finalizing ? "メニューからEXITで終了してください" : resumePending ? "再開しています…" : gameHasError ? ($("#status").textContent || "再開できませんでした。タップして再試行") : "タップして再開";
+  overlay.disabled=resumePending || Boolean(finalizing) || (run?.kind==="n64"&&(n64Emulator.faulted||["recovering","stopped"].includes(n64Recovery.phase)));
+  overlay.querySelector("small").textContent=run?.kind==="n64"&&n64Recovery.phase==="stopped" ? "メニューから手動再走またはEXIT" : finalizing ? "メニューからEXITで終了してください" : resumePending ? "再開しています…" : gameHasError ? ($("#status").textContent || "再開できませんでした。タップして再試行") : "タップして再開";
   positionCanvasOverlay(overlay,emulator.canvas||$("#display"));
 }
 function requestResume() {
@@ -323,6 +364,7 @@ async function enterSession(identity) {
   settings = structuredClone({...DEFAULT_SETTINGS, ...saved?.value, ...gbRuntimeOptions(saved?.value)});
   controller.keys = DEFAULT_KEYS.map((key, index) => settings.keys[index] || key);
   settings.keys = [...controller.keys];
+  settings.n64Keys=n64Controller.setKeys(normalizeN64Keys(settings.n64Keys));
   $("#identity").textContent = `ID ${user.username} · ${identity.server.id}`;
   $("#volume").value = settings.volume;
   $("#display-mode").value = settings.display;
@@ -333,8 +375,10 @@ async function enterSession(identity) {
   renderKeys();
   if (!user.must_change_password) await refreshSlots({restoreLaunch:true});
   await renderRecovery();
-  show(user.must_change_password ? "password" : "main");
-  message("ログインしました。");
+  const n64Return=user.must_change_password?null:takeN64Exit(sessionStorage,{scope,path:location.pathname});
+  if(n64Return)await refreshN64({restoreLaunch:true});
+  show(user.must_change_password ? "password" : n64Return ? "n64" : "main");
+  message(n64Return?(n64Return.result==="discarded"?"未送信SAVを反映せず終了し、画面を再読み込みしました。":"SAVをサーバーに保存して終了し、画面を再読み込みしました。") : "ログインしました。");
   if (!user.must_change_password) await recoverPending();
 }
 async function acquireLock(saveIDs, record = null, executionMode = record?.executionMode||"LOCAL_CLIENT") {
@@ -427,10 +471,10 @@ async function renderN64Presence(){
     if((!index||value)&&!local)missing=true;
   }
   try{n64Slots();}catch(error){missing=true;$("#n64-presence").textContent=error.message;}
-  $("#start-n64").disabled=missing;
+  n64ROMsReady=!missing;updateN64StartButton();
 }
 async function startN64(){
-  if(run)return;await requireNoJournal();
+  if(run||n64ExitReloading)return;await n64Emulator.waitForClose();await requireNoJournal();
   await server.synchronizeClock();
   const {cart,transfer,selected}=n64Slots(),roms=await Promise.all(selected.map(slot=>storage.get("roms",romKey(slot))));
   for(let index=0;index<selected.length;index++)if(!roms[index]||await digest(roms[index].data)!==selected[index].sha256)throw new Error(`ROM${selected[index].slot}のファイルをもう一度選択してください。`);
@@ -443,8 +487,8 @@ async function startN64(){
     records=await journal.beginMany(selected.map((slot,index)=>({slot,...saves[index]})),lock,{executionMode:"N64_RUNTIME_CLIENT"});
     run={kind:"n64",slot:cart,slots:selected,record:records[0],records,lastUpload:performance.now()};
     clearControls();controller.setTwoSlot(false);gameHasError=false;message("");show("game");updatePlayerPresentation();
-    if(!document.hidden)emulator.resume();$("#pause").textContent=emulator.running?"PAUSE":"RESUME";
-  }catch(error){n64Emulator.close();emulator=gbEmulator;run=null;if(records)await journal.removeMany(records);await stopLock(lock);throw error;}
+    n64Recovery.start(emulator.activeRecoveryEnabled);if(!document.hidden)emulator.resume();$("#pause").textContent=emulator.running?"PAUSE":"RESUME";
+  }catch(error){try{await n64Emulator.close();}finally{emulator=gbEmulator;run=null;try{if(records)await journal.removeMany(records);}finally{await stopLock(lock);}}throw error;}
   const identity=slot=>slot?{slot:Number(slot.slot),sha256:slot.sha256}:null;
   settings.lastN64Launch={cart:identity(cart),transfer:transfer.map(identity)};await saveSettings();
 }
@@ -508,19 +552,27 @@ async function stopMobile(){
   emulator.close();emulator=gbEmulator;run=null;controller.setTwoSlot(false);controller.setRoomMode(false);
   show("mobile");await renderRecovery();message(failed?"今回のSAVは反映せず終了しました。":"SAVをサーバーに保存して終了しました。");
 }
-async function flushRecords(records) {
-  for (const record of records) { await journal.flush(record,server);await journal.flush(record,server); }
+async function flushRecords(records, allowed=()=>true) {
+  for (const record of records) {if(!allowed()||await journal.flush(record,server,{allowed})===false||!allowed()||await journal.flush(record,server,{allowed})===false)return false;}
+  return true;
 }
 async function checkpoint(upload = true) {
   if (!run || run.record.mobile?.cleanExit) return;
-  // Capture both batteries synchronously, then commit their local journal together.
-  const data=run.records.map((_,index)=>emulator.save(index));
-  await journal.checkpointMany(run.records,data);
-  if(run.kind==="n64")await storage.put("settings",{key:n64MempakKey(run.slot),scope,data:n64Emulator.mempak()});
-  if (upload && !run.record.mobile) { await flushRecords(run.records);run.lastUpload=performance.now();run.syncFailed=false;await renderRecovery(); }
+  const current=run,core=emulator,token=core.runtimeToken;
+  const allowed=()=>run===current&&emulator===core&&(current.kind!=="n64"||(!n64SAVHeld()&&core.runtimeToken===token));
+  if(!allowed())return false;
+  // Snapshot all batteries and mempak in the same turn before yielding to storage.
+  const data=current.records.map((_,index)=>core.save(index)),mempak=current.kind==="n64"?n64Emulator.mempak():null;
+  await journal.checkpointMany(current.records,data,{allowed});
+  if(!allowed())return false;
+  if(current.kind==="n64")await storage.put("settings",{key:n64MempakKey(current.slot),scope,data:mempak});
+  if(!allowed())return false;
+  if (upload && !current.record.mobile) {if(!await flushRecords(current.records,allowed))return false;current.lastUpload=performance.now();current.syncFailed=false;await renderRecovery();}
+  return true;
 }
 async function maintain() {
   if (!run) return;
+  if(run.kind==="n64"&&n64Recovery.holdsSAV){await keepN64RecoveryLease();return;}
   await server.synchronizeClock({force:false});
   await checkpoint(false);
   const lock=run.record.mobile ? mobileSessions().fence(await mobileSessions().heartbeat(run.record.mobile)) : (await server.heartbeat(run.record.lock)).game_session;
@@ -530,10 +582,11 @@ async function maintain() {
 }
 async function resumeGame() {
   if (!run) return;
+  if(run.kind==="n64"&&["recovering","stopped"].includes(n64Recovery.phase))throw Error("メニューから手動再走またはEXITを選んでください。");
   await server.synchronizeClock();
   assertMobilePlayable();
   await checkpoint(false);
-  await refreshAuthority(run.records);
+  if(run.kind==="n64"&&n64Recovery.active&&n64Recovery.holdsSAV)await prepareN64Recovery();else await refreshAuthority(run.records);
   await checkpoint(true);
   if(document.hidden){updateResumeOverlay();return;}
   emulator.resume();
@@ -544,14 +597,16 @@ async function resumeGame() {
 }
 async function resetGame() {
   if (!run) return;
+  if(n64SAVHeld())throw Error("SAV同期保留中です。手動再走またはEXITを選んでください。");
   assertMobilePlayable();
   emulator.pause();
   clearControls();
-  await checkpoint(false);
+  if(await checkpoint(false)===false)throw Error("SAV同期保留へ切り替わりました。手動再走またはEXITを選んでください。");
   await refreshAuthority(run.records);
-  await checkpoint(true);
+  if(await checkpoint(true)===false)throw Error("SAV同期保留へ切り替わりました。手動再走またはEXITを選んでください。");
   controller.turboButtons = 0;
   await emulator.reset();
+  if(run.kind==="n64")n64Recovery.start(n64Emulator.activeRecoveryEnabled);
   await checkpoint(false);
   gameHasError = false;
   message("");
@@ -567,9 +622,9 @@ async function resetGame() {
 async function restartN64Checkpoint() {
   if(run?.kind!=="n64")return;
   emulator.pause("checkpoint-retry-menu");clearControls();
-  await refreshAuthority(run.records);
+  if(n64Recovery.active){await prepareN64Recovery();n64Recovery.manualBegin();}else await refreshAuthority(run.records);
   // Never read batteries from the possibly damaged old WASM instance.
-  const detail=await n64Emulator.restartCheckpoint();
+  let detail;try{detail=await n64Emulator.restartCheckpoint({keepFrozen:n64Recovery.active});if(n64Recovery.active)n64Recovery.manualRestored();}catch(error){if(n64Recovery.active)n64Recovery.halt("手動再走に失敗しました。",error);throw error;}
   gameHasError=false;run.syncFailed=false;
   message(`直近ステート（${detail.frame}f）から再走します。診断ログは継続します。`);
   resumeAfterMenu=false;
@@ -578,20 +633,31 @@ async function restartN64Checkpoint() {
 async function stopGame() {
   if (!run) return;
   if(run.record.mobile){emulator.pause();clearControls();return stopMobile();}
+  const discardN64=n64SAVHeld();
   emulator.pause();
   clearControls();
-  await checkpoint(false);
-  await refreshAuthority(run.records);
-  await checkpoint(true);
+  if(!discardN64){if(await checkpoint(false)===false)throw Error("SAV同期保留へ切り替わりました。EXITをもう一度選んで終了方法を確認してください。");await refreshAuthority(run.records);if(await checkpoint(true)===false)throw Error("SAV同期保留へ切り替わりました。EXITをもう一度選んで終了方法を確認してください。");}
   await stopLock(run.record.lock);
+  if(run.kind==="n64")await confirmN64Stopped(server);
   await journal.removeMany(run.records);
   const destination=run.kind==="n64"?"n64":"gb";
-  run = null;
-  emulator.close();emulator=gbEmulator;controller.setTwoSlot(false);
+  let closeError=null;
+  if(run.kind==="n64")message("N64の終了処理中です…");
+  try{await emulator.close();}catch(error){closeError=error;}
+  run=null;emulator=gbEmulator;controller.setTwoSlot(false);
   $("#game-screen .game-header span").textContent="INTEGRAL EMULATOR";
-  show(destination);
   await renderRecovery();
-  message("SAVをサーバーに保存して終了しました。");
+  if(destination==="n64"&&!closeError){
+    try{
+      rememberN64Exit(sessionStorage,{scope,path:location.pathname,result:discardN64?"discarded":"saved"});
+      n64ExitReloading=true;updateN64StartButton();show("n64");
+      message("N64を終了しました。画面を再読み込みしています…");
+      location.reload();return;
+    }catch(error){n64ExitReloading=false;try{takeN64Exit(sessionStorage,{scope,path:location.pathname});}catch{}updateN64StartButton();show("n64");throw Error("ゲーム終了後の再読み込みに失敗しました。 "+error.message);}
+  }
+  show(destination);
+  if(closeError)throw Error("N64の終了処理に失敗しました。ページを再読み込みしてください。 "+closeError.message);
+  message(discardN64?"未送信SAVを反映せず終了しました。":"SAVをサーバーに保存して終了しました。");
 }
 async function refreshAuthority(records) {
   if(records[0].mobile){await mobileSessions().prepare(records[0],journal);return;}
@@ -661,6 +727,23 @@ function renderKeys() {
     row.append(label, change);
     $("#key-settings").append(row);
   });
+}
+function renderN64Keys(){
+  $("#n64-key-settings").replaceChildren();
+  const names={UP:"DPAD UP",DOWN:"DPAD DOWN",LEFT:"DPAD LEFT",RIGHT:"DPAD RIGHT",CUP:"C UP",CDOWN:"C DOWN",CLEFT:"C LEFT",CRIGHT:"C RIGHT",STICK_UP:"STICK UP",STICK_DOWN:"STICK DOWN",STICK_LEFT:"STICK LEFT",STICK_RIGHT:"STICK RIGHT"};
+  for(const action of N64_KEY_ACTIONS){
+    const row=document.createElement("div");row.className="key-row";const label=document.createElement("span");label.textContent=names[action]||action;
+    const change=button(settings.n64Keys[action],()=>{
+      change.textContent="PRESS A KEY";message("");
+      n64Controller.capture=code=>perform(async()=>{
+        try{
+          if(!code)return;
+          if(Object.entries(settings.n64Keys).some(([key,value])=>key!==action&&value===code))throw Error("そのキーは別のN64ボタンに割り当てられています。");
+          settings.n64Keys=n64Controller.setKeys({...settings.n64Keys,[action]:code});await saveSettings();message("N64キー設定を保存しました。");
+        }finally{renderN64Keys();}
+      });
+    });row.append(label,change);$("#n64-key-settings").append(row);
+  }
 }
 async function saveSettings() {
   await storage.put("settings", {key: scope, scope, value: settings});
@@ -783,7 +866,7 @@ for(let id=1;id<=4;id++){
   $("#n64-tp"+id).onchange=()=>perform(renderN64Presence);
   $("#attach-n64-tp"+id).onclick=()=>perform(()=>selectFile({kind:"attach",slot:selectedN64Slot(id)}));
 }
-$("#start-n64").onclick=()=>{const audio=n64Emulator.prepareAudio(settings.volume);audio.catch(()=>{});perform(async()=>{await audio;await startN64();});};
+$("#start-n64").onclick=()=>{if(n64ExitReloading||n64Emulator.closing||n64Emulator.closeError)return;const audio=n64Emulator.prepareAudio(settings.volume);audio.catch(()=>{});perform(async()=>{await audio;await startN64();});};
 $("#start-game").onclick = () => {
   // Unlock audio in the user gesture before waiting on network requests (iOS).
   const audio = emulator.prepareAudio(settings.volume);
@@ -823,19 +906,22 @@ $("#restart-n64-checkpoint").onclick = () => {
 $("#stop-game").onclick = () => {
   if(!run)return;
   // A failed Mobile runtime has its own confirmation explaining SAV discard.
-  if(!run.record.mobile?.runtimeFailed && !confirm("ゲームを終了しますか？\nSAVをサーバーに保存して終了します。"))return;
+  if(!run.record.mobile?.runtimeFailed && !confirm(n64SAVHeld()?"SAV同期保留中です。\n端末内の未送信SAVを反映せず、サーバーに保存済みのSAVを維持して終了しますか？":"ゲームを終了しますか？\nSAVをサーバーに保存して終了します。"))return;
   emulator.pause();perform(stopGame);
 };
 $("#save-game").onclick = () => perform(async () => {
   if (!run || run.record.mobile) return;
-  await checkpoint(false);
+  if(n64SAVHeld())throw Error("復旧後の安定動作を確認するまでSAV同期を保留しています。");
+  if(await checkpoint(false)===false)throw Error("SAV同期保留へ切り替わったため同期を中止しました。");
   await refreshAuthority(run.records);
-  await checkpoint(true);
+  if(await checkpoint(true)===false)throw Error("SAV同期保留へ切り替わったため同期を中止しました。");
   gameHasError = false;
   await renderRecovery();
   message("SAVをサーバーに保存しました。");
 });
 $("#edit-layout").onclick = () => layout.open();
+$("#edit-n64-layout").onclick = () => n64Layout.open();
+$("#n64-keys-reset").onclick=()=>perform(async()=>{settings.n64Keys=n64Controller.setKeys(N64_DEFAULT_KEYS);await saveSettings();renderN64Keys();});
 $("#volume").oninput = () => {
   settings.volume = Number($("#volume").value);
   if (emulator.gain) emulator.gain.gain.value = settings.volume;
@@ -935,13 +1021,13 @@ $("#logout").onclick = () => perform(async () => {
 });
 document.addEventListener("keydown", event => {
   if (applicationUpdating || $("#layout-editor").open) return;
-  if (event.code !== "Escape" || event.target.closest("input, select") || controller.capture) return;
+  if (event.code !== "Escape" || event.target.closest("input, select") || controller.capture || n64Controller.capture) return;
   if(screen === "room-game") {event.preventDefault();if(!$("#room-game-menu").open)$("#room-menu-open").click();return;}
   if (screen === "game") {
     if (!$("#game-menu").open) { event.preventDefault(); openGameMenu(); perform(() => checkpoint(true)); }
     return;
   }
-  const parent = {play: "main", gb: "play", mobile: "play", rom: "main", settings: "main", keys: "settings", screenshots: "main"}[screen];
+  const parent = {play: "main", gb: "play", mobile: "play", rom: "main", settings: "main", keys: "settings", "n64-keys":"settings", screenshots: "main"}[screen];
   if (parent) { event.preventDefault(); show(parent); }
 });
 for (const name of ["contextmenu", "selectstart", "dragstart"]) {
@@ -966,7 +1052,7 @@ function updateViewport() {
   style.setProperty("--game-width", `${viewport?.width || window.innerWidth}px`);
   style.setProperty("--game-top", `${viewport?.offsetTop || 0}px`);
   style.setProperty("--game-left", `${viewport?.offsetLeft || 0}px`);
-  layout.apply();
+  layout.apply();n64Layout.apply();
   emulator.fitDisplay();
 }
 window.addEventListener("resize", updateViewport);
@@ -982,6 +1068,7 @@ document.addEventListener("visibilitychange", () => {
   updateResumeOverlay();
 });
 window.addEventListener("pagehide", () => {
+  if(n64ExitReloading){releaseTab?.();releaseTab=null;}
   if (run) { emulator.pause("pagehide"); perform(() => checkpoint(false)); }
 });
 window.addEventListener("beforeunload", event => {
@@ -996,6 +1083,7 @@ window.addEventListener("offline", () => {
 window.addEventListener("online", () => { connectionStatus(); if (!run && user) perform(recoverPending); });
 let maintenanceQueued = false;
 setInterval(() => {
+  if(run?.kind==="n64"&&n64Recovery.holdsSAV){const current=run;keepN64RecoveryLease().catch(error=>{if(run!==current||!n64Recovery.active)return;if(n64Recovery.phase!=="stopped")n64Recovery.halt("サーバーとの接続・SAVロックを確認できません。",error);if(error.status===401)perform(()=>{throw error;});});return;}
   if (!run || (!emulator.running && (!run.record.mobile || run.record.mobile.cleanExit)) || maintenanceQueued) return;
   maintenanceQueued = true;
   perform(maintain).finally(() => { maintenanceQueued = false; });
