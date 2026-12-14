@@ -17,8 +17,9 @@ try{
  for(let id=1;id<=4;id++){
   await page.locator('#n64-screen details').evaluate(node=>node.open=true);await page.locator('#n64-tp'+id).selectOption(String(id+1));await page.locator('#attach-n64-tp'+id).click();await page.locator('#rom-file').setInputFiles(c.output+'/tp'+id+'.gb');await page.evaluate(()=>__n64Test().operations);
  }
- if(c.recordingOnly){
-  await page.locator('#login-n64-logs').evaluate(button=>button.click());
+ if(c.recordingOnly||c.memoryProfile){
+  await page.locator('#n64-prelaunch-logs').click();
+  if(c.memoryProfile)await page.locator('#n64-memory-profile').selectOption(c.memoryProfile);
   await page.locator('#n64-log-enabled').setChecked(!c.logOff);
   await page.locator('#n64-checkpoint-enabled').setChecked(!!c.checkpointProbe);
   assert.equal(await page.locator('#n64-log-enabled').isChecked(),!c.logOff);
@@ -26,9 +27,18 @@ try{
   await page.locator('#n64-log-close').click();
  }
  if(c.checkpointProbe)await page.evaluate(()=>__n64Test().n64Emulator.checkpointsEnabled=true);
- await page.locator('#start-n64').click();await page.locator('#game-screen').waitFor({state:'visible',timeout:60000});
+ await page.locator('#start-n64').click();
+ if(c.expectMemoryLimit){
+  assert.ok(['B','F'].includes(c.memoryProfile));
+  await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('OOM'),null,{timeout:60000});await page.evaluate(()=>__n64Test().operations);
+  await page.evaluate(()=>__n64Test().n64Emulator.logFinishing);
+  result.memoryLimit=await page.evaluate(async()=>{const d=__n64Test(),{N64LogStore}=await import('./n64-log-store.js'),log=await new N64LogStore().read(d.n64Emulator.lastSessionID);return {status:document.querySelector('#status').textContent,server:await d.server.status(),runtime:log.session.metadata.runtime,initial:log.events.find(e=>e.kind==='runtime:memory-initialized')?.detail,exceptions:log.events.filter(e=>e.kind==='runtime:exception'),iframes:document.querySelectorAll('.n64-runtime').length};});
+  assert.equal(result.memoryLimit.runtime.memoryProfile.id,c.memoryProfile);assert.equal(result.memoryLimit.initial.initialMemoryBytes,(c.memoryProfile==='F'?768:512)*1048576);assert.equal(result.memoryLimit.runtime.build.ALLOW_MEMORY_GROWTH,0);assert.equal(result.memoryLimit.server.active,false);assert.equal(result.memoryLimit.iframes,0);assert.ok(result.memoryLimit.exceptions.some(e=>e.detail.message.includes('OOM')));assert.deepEqual(errors,[]);result.success=true;result.expectedOOM=true;
+ }else{
+ await page.locator('#game-screen').waitFor({state:'visible',timeout:60000});
  await page.waitForFunction(()=>__n64Test().emulator.running&&__n64Test().emulator.status().frames>10,null,{timeout:45000});
  result.boot=await page.evaluate(()=>__n64Test().emulator.status());
+ const expectedMemory=c.memoryProfile||'A';assert.equal(result.boot.memoryProfile.id,expectedMemory);assert.equal(result.boot.initialMemoryBytes,(expectedMemory==='E'||expectedMemory==='F'?768:512)*1048576);if(result.boot.memoryProfile.allowMemoryGrowth)assert.ok(result.boot.memoryBytes>=result.boot.initialMemoryBytes);else assert.equal(result.boot.memoryBytes,result.boot.initialMemoryBytes);
  if(c.recordingOnly){
   const expectedEnabled=!c.logOff||!!c.checkpointProbe;
   result.recording=await page.evaluate(()=>{const e=__n64Test().emulator;return {log:!!e.log,checkpoints:!!e.checkpoints,session:e.lastSessionID,video:e.api.diagnostics().video,cpu:e.api.diagnostics().cpu};});
@@ -55,10 +65,12 @@ try{
    const downloading=page.waitForEvent('download');await page.locator('#n64-checkpoint-download').click();await(await downloading).saveAs(c.output+'/checkpoint.n64repro');
   }
   await page.locator('#n64-log-close').click();await page.locator('#stop-game').click();await page.locator('#n64-screen').waitFor({state:'visible'});
-  await page.evaluate(()=>__n64Test().emulator.checkpointFinishing);
+  await page.evaluate(async()=>{await __n64Test().emulator.checkpointFinishing;await __n64Test().emulator.logFinishing;});
   result.savedTrials=await page.evaluate(async()=>{const {N64LogStore}=await import('./n64-log-store.js'),{CheckpointStore}=await import('./n64-checkpoint-store.js');return {logs:(await new N64LogStore().list()).length,runs:(await new CheckpointStore().listRuns()).length};});
+  if(!c.logOff){result.logMemory=await page.evaluate(async id=>{const {N64LogStore}=await import('./n64-log-store.js');return (await new N64LogStore().read(id)).session.metadata.runtime;},result.recording.session);assert.equal(result.logMemory.memoryProfile.id,expectedMemory);assert.equal(result.logMemory.build.INITIAL_MEMORY,result.boot.initialMemoryBytes);}
   assert.equal(result.savedTrials.logs,c.logOff?0:1);assert.equal(result.savedTrials.runs,c.checkpointProbe?1:0);
   await page.reload();await page.locator('#main-screen').waitFor({state:'visible'});await page.locator('#login-n64-logs').evaluate(button=>button.click());
+  assert.equal(await page.locator('#n64-memory-profile').inputValue(),expectedMemory);
   assert.equal(await page.locator('#n64-log-enabled').isChecked(),!c.logOff);assert.equal(await page.locator('#n64-checkpoint-enabled').isChecked(),!!c.checkpointProbe);
   await page.locator('#n64-log-close').click();result.preferencesPersisted=true;assert.deepEqual(errors,[]);result.success=true;
  }else{
@@ -139,7 +151,7 @@ try{
   const before=await page.evaluate(()=>__n64Test().emulator.status().frames);await page.waitForFunction(frame=>__n64Test().emulator.status().frames>frame+4,before);
   const rgba=await center(),packed=(((mask&0xff00)>>2)|(mask&0x3f))<<1|1;assert.deepEqual(rgba.slice(0,3).map(value=>value>>3),[(packed>>11)&31,(packed>>6)&31,(packed>>1)&31],button+' actual guest PIF/RDP output');result.input.push({button,rgba});await page.mouse.up();await page.waitForTimeout(80);
  }
- const game=page.frames().find(frame=>frame.url().endsWith('/n64-frame.html'));
+ const game=page.frames().find(frame=>new URL(frame.url()).pathname.endsWith('/n64-frame.html'));
  assert.ok(await page.evaluate(()=>Math.abs(__n64Test().server.clock.nowUS()/1000-__n64Test().emulator.canvas.contentWindow.Date.now())<10),'N64 libc uses the server UTC provider');result.serverRTCProvider=true;
  await game.locator('canvas').click();await page.keyboard.down('KeyJ');await page.waitForFunction(()=>__n64Test().n64Controller.sources.has('key-KeyJ'));await page.waitForTimeout(120);assert.deepEqual((await center()).slice(0,3).map(value=>value>>3),[8,0,0]);await page.keyboard.up('KeyJ');
  await page.keyboard.down('KeyW');await page.keyboard.down('KeyD');await page.waitForTimeout(150);const analog=await center();assert.ok((analog[0]>>3)>16&&(analog[2]>>3)>16,'Guest must see analog X right/Y up');await page.keyboard.up('KeyD');await page.keyboard.up('KeyW');result.iframeKeyboardAndAnalog=true;
@@ -167,6 +179,7 @@ try{
  await page.locator('#slot-count').selectOption('2');await page.locator('#game-slot').selectOption('2');await page.locator('#game-slot2').selectOption('4');await page.locator('#start-game').click();await page.waitForFunction(()=>__n64Test().emulator.running&&__n64Test().run.slots.length===2);result.gbTwoSlotClockSync=await verifyClockRecovery(page,context,'__n64Test');await page.locator('#open-game-menu').click();await page.locator('#stop-game').click();await page.locator('#gb-screen').waitFor({state:'visible'});
  assert.deepEqual(errors,[]);result.success=true;
  }
+}
 }
 }catch(error){result.error=error.stack;result.status=await page.locator('#status').textContent().catch(()=>null);result.lastState=await page.evaluate(()=>{const d=__n64Test();return {running:d.emulator.running,ready:d.emulator.ready,enabled:d.n64Controller.enabled,sources:[...d.n64Controller.sources],runtime:d.emulator.status?.()};}).catch(()=>null);await page.screenshot({path:c.output+'/failure.png',fullPage:true}).catch(()=>{});process.exitCode=1;}
 finally{result.errors=errors;result.console=consoleLines;result.uploads=uploads;fs.writeFileSync(c.output+'/browser.json',JSON.stringify(result,null,2)+'\n');console.log(JSON.stringify({success:result.success,error:result.error,status:result.status,output:c.output}));await browser.close();}

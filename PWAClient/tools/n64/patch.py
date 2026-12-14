@@ -50,6 +50,11 @@ if 'return new ColorBufferReaderWithReadPixels(_pTexture);\n#endif\n}' not in p.
 p=frontend/'emscripten/library_platform_emscripten.js'
 s=p.read_text().replace('RPE.sentinelPromise = navigator.wakeLock.request("screen");','RPE.sentinelPromise = navigator.wakeLock.request("screen").catch(function(){ return null; });');p.write_text(s)
 p=frontend/'Makefile.emulatorjs';p.write_text(p.read_text().replace('ERROR_ON_UNDEFINED_SYMBOLS=0','ERROR_ON_UNDEFINED_SYMBOLS=1'))
+# Expose only linker memory settings; existing defaults and non-memory flags stay fixed.
+p=frontend/'Makefile.emulatorjs'
+edit(p,'INITIAL_HEAP ?= 134217728','INITIAL_HEAP ?= 134217728\nALLOW_MEMORY_GROWTH ?= 1','ALLOW_MEMORY_GROWTH ?= 1')
+text=p.read_text().replace('-s ALLOW_MEMORY_GROWTH=1','-s ALLOW_MEMORY_GROWTH=$(ALLOW_MEMORY_GROWTH)')
+if text!=p.read_text():p.write_text(text)
 from gliden64_backports import apply_series
 apply_series(stage=2)
 from video_probe_patch import apply as apply_video_probe

@@ -14,7 +14,7 @@
   "files": {
     "mupen64plus_next_libretro.js": "fa89aae938e49b6719fe8ea3b3d14616790f0e83018e97b28d292c63119ad824",
     "mupen64plus_next_libretro.wasm": "8b6ef9df4030d7252bdbedb9539914f4034fdebc99edaa9151febf1adda5fb9d",
-    "source.tar.gz": "5a8c4e99b9d804968e57513debdb2b87ca604d8b41e98a34aec5fc8985a4d493"
+    "source.tar.gz": "efd2963cc3546a9c2442419c08cb48600806737ad1a0830fa4c365c081b09ab7"
   },
   "emscripten": "3.1.74",
   "settings": {
@@ -37,7 +37,9 @@
     "HAVE_CHD": 0,
     "HAVE_7ZIP": 0,
     "HAVE_RWEBAUDIO": 1,
-    "LIGHT_DEBUG": 0
+    "LIGHT_DEBUG": 0,
+    "INITIAL_MEMORY": 536870912,
+    "ALLOW_MEMORY_GROWTH": 1
   },
   "diagnostics": {
     "videoPipeline": {
@@ -193,6 +195,98 @@
     },
     "excluded": [
       "7f2a9c74be293ce1fc3855bb9bc6a7dbc07f27dd"
+    ]
+  },
+  "memoryComparisonBaseline": {
+    "pwaVersion": "999.0.0",
+    "embeddedCoreVersionSuffix": " de05184",
+    "files": {
+      "mupen64plus_next_libretro.js": "fa89aae938e49b6719fe8ea3b3d14616790f0e83018e97b28d292c63119ad824",
+      "mupen64plus_next_libretro.wasm": "8b6ef9df4030d7252bdbedb9539914f4034fdebc99edaa9151febf1adda5fb9d"
+    }
+  },
+  "memoryProfile": {
+    "id": "A",
+    "initialMemory": 536870912,
+    "stackSize": 134217728,
+    "allowMemoryGrowth": 1,
+    "base": ""
+  },
+  "memoryProfiles": {
+    "default": "A",
+    "variants": [
+      {
+        "id": "A",
+        "initialMemory": 536870912,
+        "stackSize": 134217728,
+        "allowMemoryGrowth": 1,
+        "base": "",
+        "files": {
+          "mupen64plus_next_libretro.js": "fa89aae938e49b6719fe8ea3b3d14616790f0e83018e97b28d292c63119ad824",
+          "mupen64plus_next_libretro.wasm": "8b6ef9df4030d7252bdbedb9539914f4034fdebc99edaa9151febf1adda5fb9d",
+          "source.tar.gz": "efd2963cc3546a9c2442419c08cb48600806737ad1a0830fa4c365c081b09ab7"
+        }
+      },
+      {
+        "id": "B",
+        "initialMemory": 536870912,
+        "stackSize": 134217728,
+        "allowMemoryGrowth": 0,
+        "base": "memory-B/",
+        "files": {
+          "mupen64plus_next_libretro.js": "08409bb2253c3e53340024a41b33e93192bd7408dba294bdc61478f256e32591",
+          "mupen64plus_next_libretro.wasm": "e1a9c3a3409b1d1f047540c193a4bf41f44f0a87394c574345e4828a1ee0d5f8"
+        },
+        "provenance_sha256": "3cb175e7941cc728380b9de6a10dbba0517f02b8edc228bbd39a0fbd298bb761"
+      },
+      {
+        "id": "C",
+        "initialMemory": 536870912,
+        "stackSize": 67108864,
+        "allowMemoryGrowth": 1,
+        "base": "memory-C/",
+        "files": {
+          "mupen64plus_next_libretro.js": "fa89aae938e49b6719fe8ea3b3d14616790f0e83018e97b28d292c63119ad824",
+          "mupen64plus_next_libretro.wasm": "f0f35d506cad1cb562e4378213c61eeb73613890529ad4cd9c5a1f3e9ff03edb"
+        },
+        "provenance_sha256": "2b0c3750d1152bb07f552326b102d82bcd585c4b8bce53369590b3680b1ff4f3"
+      },
+      {
+        "id": "D",
+        "initialMemory": 536870912,
+        "stackSize": 33554432,
+        "allowMemoryGrowth": 1,
+        "base": "memory-D/",
+        "files": {
+          "mupen64plus_next_libretro.js": "fa89aae938e49b6719fe8ea3b3d14616790f0e83018e97b28d292c63119ad824",
+          "mupen64plus_next_libretro.wasm": "b46e36beeb48848f09bc93faf55cb8c8a7c270eeb36d68ccbe66c2064f8025d7"
+        },
+        "provenance_sha256": "eddaee03ef9ea29ccec97041659c0a348f7dd99808cae4b496832fdd0602d177"
+      },
+      {
+        "id": "E",
+        "initialMemory": 805306368,
+        "stackSize": 134217728,
+        "allowMemoryGrowth": 1,
+        "base": "memory-E/",
+        "files": {
+          "mupen64plus_next_libretro.js": "fa89aae938e49b6719fe8ea3b3d14616790f0e83018e97b28d292c63119ad824",
+          "mupen64plus_next_libretro.wasm": "96d14768e86262c354b6cac8fcaea013bd4d79c60c957f3d3bef95758e36be6a"
+        },
+        "provenance_sha256": "9e6a60db68ac50102ea0c317b66a2d041dad6c948a5f1bcb3fb23da8227efe63"
+      },
+      {
+        "id": "F",
+        "initialMemory": 805306368,
+        "stackSize": 134217728,
+        "allowMemoryGrowth": 0,
+        "base": "memory-F/",
+        "files": {
+          "mupen64plus_next_libretro.js": "08409bb2253c3e53340024a41b33e93192bd7408dba294bdc61478f256e32591",
+          "mupen64plus_next_libretro.wasm": "839153cde88c758fbdfac9d44748c30f428d228c8456e1a121f0e63d67a3e26a"
+        },
+        "provenance_sha256": "d00c892d8cf0886464f717e7b9026df101630ab4343f01d1c5e51c4b8ca336c7"
+      }
     ]
   }
 }

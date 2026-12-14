@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import {memoryProfile} from './n64-memory.js';
 import {fitGameCanvas} from './screen.js';
 import {N64Diagnostics} from './n64-diagnostics.js';
 import {N64Checkpoints} from './n64-checkpoints.js';
@@ -19,16 +20,20 @@ export class N64Emulator {
   }
   async load(rom,save,transfer=[],mempak=null) {
     const restartOf=this.log?.id||null;this.destroyRuntime('runtime-replaced');
+    this.activeMemoryProfile=memoryProfile(this.memoryProfile||'A').id;
+    let buildError=null;
+    if(this.runtimeBuildForProfile)this.runtimeBuild=this.runtimeBuildForProfile(this.activeMemoryProfile).catch(error=>{buildError=error;return {unavailable:error.message};});
     this.inputLog=new Map();this.lastSessionID=null;
     if(this.diagnosticsEnabled!==false){
-      try{this.log=new N64Diagnostics({metadata:{...this.logContext,restartOf},snapshot:()=>this.api?.diagnostics?.()||{loaded:false},state:()=>({running:this.running,ready:this.ready}),onStatus:(text,error)=>this.onLogStatus?.(text,error)});this.lastLogID=this.log.id;const log=this.log;this.runtimeBuild?.then(build=>log.record('runtime-build',build));}catch(error){this.onLogStatus?.('診断ログを開始できません: '+error.message,true);}
+      try{this.log=new N64Diagnostics({metadata:{...this.logContext,restartOf},snapshot:()=>this.api?.diagnostics?.()||{loaded:false},state:()=>({running:this.running,ready:this.ready}),onStatus:(text,error)=>this.onLogStatus?.(text,error)});this.lastLogID=this.log.id;const log=this.log;this.runtimeBuild?.then(build=>log.record('runtime-build',build)).catch(error=>log.record('runtime-build-error',error));}catch(error){this.onLogStatus?.('診断ログを開始できません: '+error.message,true);}
     }
-    const frame=document.createElement('iframe');frame.className='n64-runtime';frame.title='N64画面';frame.width='640';frame.height='480';frame.allow='autoplay';frame.src=new URL('./n64-frame.html',import.meta.url).href;
+    const frame=document.createElement('iframe');frame.className='n64-runtime';frame.title='N64画面';frame.width='640';frame.height='480';frame.allow='autoplay';const frameURL=new URL('./n64-frame.html',import.meta.url);if(this.activeMemoryProfile!=='A')frameURL.hash='memory='+this.activeMemoryProfile;frame.src=frameURL.href;
     this.canvas=frame;this.surface.prepend(frame);
     try {
       await new Promise((resolve,reject)=>{const timeout=setTimeout(()=>reject(new Error('N64 Runtimeの読み込みがタイムアウトしました。')),45000);frame.onload=()=>{clearTimeout(timeout);frame.contentWindow.n64Runtime?resolve():reject(new Error('N64 Runtimeを読み込めません。'));};frame.onerror=()=>{clearTimeout(timeout);reject(new Error('N64 Runtimeの通信に失敗しました。'));};});
       this.api=frame.contentWindow.n64Runtime;
       this.api.display(this.display||'pixelated');
+      await this.runtimeBuild;if(buildError)throw buildError;
       const recorder=this.log;
       this.lastSessionID=recorder?.id||(this.checkpointsEnabled?new Date().toISOString()+'-'+crypto.randomUUID().slice(0,8):null);
       if(this.checkpointsEnabled){this.checkpoints=new N64Checkpoints({session:this.lastSessionID,metadata:logMetadata({...this.logContext,runtime:await this.runtimeBuild}),log:recorder,status:(text,error)=>this.onLogStatus?.(text,error)});}

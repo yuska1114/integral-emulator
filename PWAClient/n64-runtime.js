@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Isolated WASM lifetime, optional diagnostics and opt-in checkpoint capture.
+import {memoryProfile,runtimeURL} from './n64-memory.js';
+const selectedMemory=memoryProfile(new URLSearchParams(location.hash.slice(1)).get('memory')||'A');
+let initialMemoryBytes=null;
 import {cartridgeSave,transferBattery,transferSave} from './n64-save.js';
 import {readVideoProbe} from './n64-video-probe.js';
 import {readCpuProbe} from './n64-cpu-probe.js';
@@ -41,7 +44,11 @@ window.n64Runtime={
       const value=Reflect.get(target,key,target);return typeof value==='function'?value.bind(target):value;
     }});
     window.AudioContext=function(){return proxy;};window.webkitAudioContext=window.AudioContext;
-    M=await window.EJS_Runtime({noInitialRun:true,canvas,integralCheckpointFrame:frame=>checkpointFrame?.(frame),integralStateLoaded:ok=>{M._toggleMainLoop(0);clearAudio();stateWaiter?.(!!ok);},print:message=>diagnostic('stdout',{message:String(message).slice(0,2400)}),printErr:message=>{diagnostic('stderr',{message:String(message).slice(0,2400)});console.warn('[N64]',message);},callbacks:{},parent:document.body,getSavExt:()=>'.srm',locateFile:name=>'runtime/n64/'+name,onAbort:reason=>fault(new Error('N64 Runtime: '+reason))});
+    await new Promise((resolve,reject)=>{const script=document.createElement('script');script.src=runtimeURL(selectedMemory.id,'mupen64plus_next_libretro.js').href;script.onload=resolve;script.onerror=()=>reject(Error('N64 Runtimeを取得できません。ネットワーク接続を確認してください。'));document.head.append(script);});
+    M=await window.EJS_Runtime({noInitialRun:true,canvas,integralCheckpointFrame:frame=>checkpointFrame?.(frame),integralStateLoaded:ok=>{M._toggleMainLoop(0);clearAudio();stateWaiter?.(!!ok);},print:message=>diagnostic('stdout',{message:String(message).slice(0,2400)}),printErr:message=>{diagnostic('stderr',{message:String(message).slice(0,2400)});console.warn('[N64]',message);},callbacks:{},parent:document.body,getSavExt:()=>'.srm',locateFile:name=>runtimeURL(selectedMemory.id,name).href,onAbort:reason=>fault(new Error('N64 Runtime: '+reason+(String(reason).includes('OOM')?`（設定${selectedMemory.id}：初期${selectedMemory.initialMemory/1048576} MiB・拡張${selectedMemory.allowMemoryGrowth?'あり':'なし'}でメモリ不足。別の設定で再起動してください。）`:'')))});
+    initialMemoryBytes=M.HEAPU8.byteLength;
+    if(initialMemoryBytes!==selectedMemory.initialMemory)throw Error('N64 Runtimeの初期メモリ容量が一致しません。');
+    diagnostic('memory-initialized',{profile:selectedMemory,initialMemoryBytes});
     if(M._integral_n64_abi?.()!==1)throw new Error('N64 Runtimeのバージョンが一致しません。アプリを更新してください。');
     if(M._integral_n64_video_probe_abi?.()!==1)throw new Error('N64描画計測のバージョンが一致しません。アプリを更新してください。');
     M._integral_n64_video_probe_enable(videoProbeEnabled?1:0);
@@ -74,12 +81,12 @@ window.n64Runtime={
     transfers.forEach((battery,id)=>{if(battery&&(!M._integral_n64_tp_ready(id)||M._integral_n64_tp_size(id)!==battery.ramSize))throw new Error(`${id+1}PのTransfer Pakを読み込めませんでした。`);});
     return this.status();
   },
-  status(){const options=M?._get_core_options_json?.();return {frames:M?._get_current_frame_count(),webgl2:!!gl,attributes:gl?.getContextAttributes(),cartridgeType:M?._integral_n64_cart_type(),transfer:transfers.map((battery,id)=>battery?{ready:!!M._integral_n64_tp_ready(id),size:M._integral_n64_tp_size(id)}:null),effectiveCoreOptions:options?Object.fromEntries(JSON.parse(M.UTF8ToString(options)).options.map(option=>[option.key,option.current])):null};},
+  status(){const options=M?._get_core_options_json?.();return {memoryProfile:selectedMemory,initialMemoryBytes,memoryBytes:M?.HEAPU8?.byteLength,frames:M?._get_current_frame_count(),webgl2:!!gl,attributes:gl?.getContextAttributes(),cartridgeType:M?._integral_n64_cart_type(),transfer:transfers.map((battery,id)=>battery?{ready:!!M._integral_n64_tp_ready(id),size:M._integral_n64_tp_size(id)}:null),effectiveCoreOptions:options?Object.fromEntries(JSON.parse(M.UTF8ToString(options)).options.map(option=>[option.key,option.current])):null};},
   diagnostics(){
     let frames=null,sampleError=null;
     try{frames=M?._get_current_frame_count();}catch(error){sampleError={message:error.message,stack:error.stack};}
     const video=readVideoProbe(M),cpu=readCpuProbe(M);
-    return {loaded:!!M,frames,frameSource:'frontend',sampleError,memoryBytes:M?.HEAPU8?.byteLength,video,cpu,
+    return {memoryProfile:selectedMemory,initialMemoryBytes,loaded:!!M,frames,frameSource:'frontend',sampleError,memoryBytes:M?.HEAPU8?.byteLength,video,cpu,
       webgl:{available:!!gl,lost:gl?.isContextLost(),width:canvas.width,height:canvas.height,attributes:gl?.getContextAttributes()},
       audio:audio?{state:audio.state,currentTime:audio.currentTime,sampleRate:audio.sampleRate,sources:sources.size,scheduledSeconds:Math.max(0,scheduledUntil-audio.currentTime)}:null,
       capabilities:{cpu:cpu.available,rsp:false,rdp:false,vi:false,nativeMemoryProbe:false,videoPipeline:video.available,cpuInterrupts:cpu.available}};

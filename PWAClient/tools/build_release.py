@@ -32,6 +32,20 @@ def build(output,previous=None,origin='https://kanachan.mydns.jp',public_path='/
         for native_name,expected in provenance['files'].items():
             path=root/'runtime/n64'/native_name
             if not path.is_file() or sha(path.read_bytes())!=expected:raise ValueError('N64 runtime/source mismatch; run tools/build_n64_runtime.sh: '+native_name)
+        # All linked memory profiles must belong to this release and share its native source.
+        for entry in provenance.get('memoryProfiles',{}).get('variants',[]):
+            base=(root/'runtime/n64'/entry['base']).resolve()
+            if not base.is_relative_to((root/'runtime/n64').resolve()):raise ValueError('unsafe N64 memory profile path')
+            profile=json.loads((base/'provenance.json').read_text())
+            if entry.get('provenance_sha256') and sha((base/'provenance.json').read_bytes())!=entry['provenance_sha256']:raise ValueError('N64 memory profile metadata mismatch')
+            for profile_name,expected in entry['files'].items():
+                path=(base/profile_name).resolve()
+                if not path.is_relative_to((root/'runtime/n64').resolve()) or sha(path.read_bytes())!=expected:raise ValueError('N64 memory profile runtime mismatch')
+            if profile['memoryProfile']['id']!=entry['id']:raise ValueError('N64 memory profile identity mismatch')
+            archive=profile.get('sourceArchive')
+            if archive:
+                path=(base/archive['path']).resolve()
+                if path!=(root/'runtime/n64/source.tar.gz').resolve() or sha(path.read_bytes())!=archive['sha256']:raise ValueError('N64 memory profile source mismatch')
     for p in sorted(root.rglob('*')):
         if p.is_symlink():raise ValueError('PWA source symlink: '+str(p))
         if not p.is_file() or any(n in p.relative_to(root).parts for n in ('__pycache__','node_modules','.venv','dist')) or p.name=='.DS_Store' or p.name.startswith('._'):continue

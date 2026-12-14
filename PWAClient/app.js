@@ -11,6 +11,7 @@ import {ButtonLayout, normalizeLayout} from "./layout.js";
 import {mountRoomUI} from "./room-ui.js";
 import {N64Emulator} from "./n64-emulator.js";
 import {N64Controller} from "./n64-controller.js";
+import {runtimeBuild as loadN64RuntimeBuild} from './n64-memory.js';
 import {mountN64LogUI} from "./n64-log-ui.js";
 
 const $ = selector => document.querySelector(selector);
@@ -40,7 +41,7 @@ const n64Emulator = new N64Emulator($("#game-screen .game-display"), error=>perf
 const n64Controller = new N64Controller($("#n64-controls"),(player,id,value)=>n64Emulator.input(player,id,value));
 n64Emulator.clock = () => server.clock.nowUS();
 const n64LogUI=mountN64LogUI(n64Emulator);
-n64Emulator.runtimeBuild=fetch(new URL('./runtime/n64/provenance.json',import.meta.url)).then(r=>{if(!r.ok)throw new Error('Runtime provenance unavailable');return r.json();}).then(p=>({abi:p.abi,files:p.files,settings:p.settings,diagnostics:p.diagnostics||null,gliden64_backports:p.gliden64_backports||null,sources:Object.fromEntries(Object.entries(p.sources||{}).map(([k,v])=>[k,v.commit])),pwaVersion})).catch(error=>({unavailable:error.message}));
+n64Emulator.runtimeBuildForProfile=id=>loadN64RuntimeBuild(id).then(p=>({abi:p.abi,files:p.files,settings:p.settings,build:p.build,memoryProfile:p.memoryProfile,sourceArchive:p.sourceArchive||null,diagnostics:p.diagnostics||null,gliden64_backports:p.gliden64_backports||null,sources:Object.fromEntries(Object.entries(p.sources||{}).map(([k,v])=>[k,v.commit])),pwaVersion}));
 function clearControls(){controller.clear();n64Controller.clear();}
 const mobileEmulator = new MobileEmulator($("#display"), () => controller.mask(), error => perform(() => {throw error;}));
 for (const core of [gbEmulator,mobileEmulator]) {

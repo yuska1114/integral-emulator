@@ -438,3 +438,28 @@ python3 PWAClient/tools/build_release.py --development \
 ```
 
 合成ROM試験の `--recording-only` は設定の独立性・次回起動・永続化・記録停止を確認します。`--log-off` と `--checkpoint-probe` の有無で4通りを試せます。従来のオプション無し／checkpoint試験も維持しています。
+
+## 開発版999.0.1: WASMメモリ設定A〜F
+
+N64モードの起動前画面にある「N64 診断ログ」から、WASMメモリ設定を選択します。ログイン画面・SETTINGS・ゲームメニューの同じ画面でも変更できます。
+
+| 設定 | INITIAL_MEMORY | STACK_SIZE | ALLOW_MEMORY_GROWTH |
+| --- | ---: | ---: | ---: |
+| A（既定・999.0.0相当） | 512 MiB | 128 MiB | 1 |
+| B | 512 MiB | 128 MiB | 0 |
+| C | 512 MiB | 64 MiB | 1 |
+| D | 512 MiB | 32 MiB | 1 |
+| E | 768 MiB | 128 MiB | 1 |
+| F | 768 MiB | 128 MiB | 0 |
+
+INITIAL_MEMORYはWASM線形メモリ全体の初期容量で、STACK_SIZEをその中に含みます。JavaScript、ROMの一時コピー、WebGLや圧縮Workerなどのメモリは別です。GROWTH=1の最大容量は従来の2 GiBで、端末がそこまで割り当てられることを保証するものではありません。GROWTH=0では線形メモリの最大容量も初期容量と同じです。
+
+選択は端末に記憶し、**次回N64起動またはRESET**で新しいWASMインスタンスへ反映します。実行中に選んだだけでは切り替わりません。ログ・ステート保存のON/OFFは引き続き独立しています。実際に使ったprofile、初期容量、現在の線形メモリ容量、ビルド設定とJS/WASMのhashを診断ログ・再現データに保存します。
+
+Aは999.0.0のJS/WASMとSHA-256が一致します。基準版が埋め込んでいたコア表示文字列のsuffixも `memory-baseline.json` で固定しています（この表示suffixはコアの固定コミットIDではありません）。実際のコアは全設定とも4a3925d…のstage2です。B〜Fは同じソース・非メモリ設定のまま、指定の3項目だけを変えてリンクしています。
+
+`tools/build_n64_runtime.sh` は6種類を一度に生成し、`tools/n64/verify_memory.py` でWASMのmemory min/maxとstack pointerの差を検証します。上流MakefileのINITIAL_HEAPという変数名は `-s INITIAL_MEMORY` に渡すための別名で、Emscriptenの別オプションINITIAL_HEAPを指定しているわけではありません。フロントエンドのALLOW_MEMORY_GROWTHをmake引数として渡せるようにしただけで、エミュレーション・描画・ステートの仕様は999.0.0と同じです。
+
+B〜FのRuntimeは選択時に取得・cacheします。初回の設定切替には通信が必要です。全6種類をPWAインストール時に一括取得することはありません。通常版0.2.4の配信・キャッシュは変更しません。再現データの復元ページも記録されたprofileを選び、JS/WASMのhashが一致しない場合は従来どおり拒否します。
+
+今回の合成ROM試験では、A/C/D/Eは起動・描画・ステート保存に成功し、B/Fは起動時OOMになりました。B/Fの指定値は変更せず、メモリ不足の表示・診断記録・実行ロック解放を確認しています。実ROM・iPhoneでの挙動は手動比較してください。

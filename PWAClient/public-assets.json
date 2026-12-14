@@ -56,5 +56,21 @@
   "n64-repro.js": "text/javascript; charset=utf-8",
   "n64-checkpoint-store.js": "text/javascript; charset=utf-8",
   "n64-checkpoint-worker.js": "text/javascript; charset=utf-8",
-  "n64-checkpoints.js": "text/javascript; charset=utf-8"
+  "n64-checkpoints.js": "text/javascript; charset=utf-8",
+  "n64-memory.js": "text/javascript; charset=utf-8",
+  "runtime/n64/memory-B/mupen64plus_next_libretro.js": "text/javascript; charset=utf-8",
+  "runtime/n64/memory-B/mupen64plus_next_libretro.wasm": "application/wasm",
+  "runtime/n64/memory-B/provenance.json": "application/json; charset=utf-8",
+  "runtime/n64/memory-C/mupen64plus_next_libretro.js": "text/javascript; charset=utf-8",
+  "runtime/n64/memory-C/mupen64plus_next_libretro.wasm": "application/wasm",
+  "runtime/n64/memory-C/provenance.json": "application/json; charset=utf-8",
+  "runtime/n64/memory-D/mupen64plus_next_libretro.js": "text/javascript; charset=utf-8",
+  "runtime/n64/memory-D/mupen64plus_next_libretro.wasm": "application/wasm",
+  "runtime/n64/memory-D/provenance.json": "application/json; charset=utf-8",
+  "runtime/n64/memory-E/mupen64plus_next_libretro.js": "text/javascript; charset=utf-8",
+  "runtime/n64/memory-E/mupen64plus_next_libretro.wasm": "application/wasm",
+  "runtime/n64/memory-E/provenance.json": "application/json; charset=utf-8",
+  "runtime/n64/memory-F/mupen64plus_next_libretro.js": "text/javascript; charset=utf-8",
+  "runtime/n64/memory-F/mupen64plus_next_libretro.wasm": "application/wasm",
+  "runtime/n64/memory-F/provenance.json": "application/json; charset=utf-8"
 }

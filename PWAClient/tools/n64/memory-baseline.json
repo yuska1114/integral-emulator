@@ -1,0 +1,8 @@
+{
+  "pwaVersion": "999.0.0",
+  "embeddedCoreVersionSuffix": " de05184",
+  "files": {
+    "mupen64plus_next_libretro.js": "fa89aae938e49b6719fe8ea3b3d14616790f0e83018e97b28d292c63119ad824",
+    "mupen64plus_next_libretro.wasm": "8b6ef9df4030d7252bdbedb9539914f4034fdebc99edaa9151febf1adda5fb9d"
+  }
+}

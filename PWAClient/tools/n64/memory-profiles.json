@@ -1,0 +1,44 @@
+[
+  {
+    "id": "A",
+    "initialMemory": 536870912,
+    "stackSize": 134217728,
+    "allowMemoryGrowth": 1,
+    "base": ""
+  },
+  {
+    "id": "B",
+    "initialMemory": 536870912,
+    "stackSize": 134217728,
+    "allowMemoryGrowth": 0,
+    "base": "memory-B/"
+  },
+  {
+    "id": "C",
+    "initialMemory": 536870912,
+    "stackSize": 67108864,
+    "allowMemoryGrowth": 1,
+    "base": "memory-C/"
+  },
+  {
+    "id": "D",
+    "initialMemory": 536870912,
+    "stackSize": 33554432,
+    "allowMemoryGrowth": 1,
+    "base": "memory-D/"
+  },
+  {
+    "id": "E",
+    "initialMemory": 805306368,
+    "stackSize": 134217728,
+    "allowMemoryGrowth": 1,
+    "base": "memory-E/"
+  },
+  {
+    "id": "F",
+    "initialMemory": 805306368,
+    "stackSize": 134217728,
+    "allowMemoryGrowth": 0,
+    "base": "memory-F/"
+  }
+]

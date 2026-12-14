@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import {unpackRepro,inflateState,sha256} from '/pwa/n64-repro.js';
+import {memoryProfile,runtimeBuild} from '/pwa/n64-memory.js';
 import {N64Controller} from '/pwa/n64-controller.js';
 const $=id=>document.getElementById(id);let api,manifest,originalState,frame,audio,events=[],inputEvents=[],inputIndex=0,clockUS=0,clockSince=null;
 const clock=()=>clockUS+(clockSince===null?0:performance.now()-clockSince)*1000;
@@ -11,7 +12,7 @@ $('load').onclick=async()=>{try{
  $('run').disabled=$('pause').disabled=$('log').disabled=$('state').disabled=true;
  audio=new AudioContext();const gain=audio.createGain();gain.gain.value=.5;gain.connect(audio.destination);await audio.resume();
  const file=$('bundle').files[0];if(!file)throw Error('再現データを選択してください。');const parsed=await unpackRepro(file);manifest=parsed.manifest;
- const provenance=await(await fetch('/pwa/runtime/n64/provenance.json')).json();
+ const selected=memoryProfile(manifest.run.metadata.runtime?.memoryProfile?.id||'A'),provenance=await runtimeBuild(selected.id);
  for(const name of ['mupen64plus_next_libretro.wasm','mupen64plus_next_libretro.js'])if(provenance.files[name]!==manifest.run.metadata.runtime?.files[name])throw Error('Runtimeが保存時と一致しません。同じリリースのPWAソースで起動してください。');
  if(manifest.run.inputTraceComplete===false&&$('trace').checked)throw Error('保存後の入力履歴の末尾を確認できません。「保存後の入力も再生」を外すと、ステートだけを復元して手動操作できます。');
  const roms=new Map();for(const rom of $('roms').files){const data=new Uint8Array(await rom.arrayBuffer());roms.set(await sha256(data),data);}
@@ -19,7 +20,7 @@ $('load').onclick=async()=>{try{
  const bytes=async name=>parsed.files[name]?new Uint8Array(await parsed.files[name].arrayBuffer()):null;
  let saveIndex=1;const transfer=[];for(const entry of manifest.run.metadata.transfer){if(!entry){transfer.push(null);continue;}const data=roms.get(entry.sha256);if(!data)throw Error('Transfer Pak ROMが不足: '+entry.filename);transfer.push({rom:data,save:await bytes('save'+(saveIndex++)+'.sav')});}
  originalState=await inflateState(parsed.files['state.gz']);
- frame=document.createElement('iframe');frame.src='/pwa/n64-frame.html';$('surface').append(frame);await new Promise((resolve,reject)=>{frame.onload=resolve;frame.onerror=reject;});api=frame.contentWindow.n64Runtime;
+ frame=document.createElement('iframe');frame.src='/pwa/n64-frame.html'+(selected.id==='A'?'':'#memory='+selected.id);$('surface').append(frame);await new Promise((resolve,reject)=>{frame.onload=resolve;frame.onerror=reject;});api=frame.contentWindow.n64Runtime;
  clockUS=manifest.checkpoint.clockUS;
  await api.load({rom,save:await bytes('save0.sav'),transfer,mempak:await bytes('mempak.bin'),clock,context:audio,gain,videoProbeEnabled:true,diagnostic:(kind,detail)=>events.push({kind,detail,at:performance.now()}),error:e=>status('実行エラー: '+e.message)});
  const active=api.status().effectiveCoreOptions;for(const [name,value] of Object.entries(manifest.checkpoint.status.effectiveCoreOptions))if(active?.[name]!==value)throw Error('設定不一致: '+name);

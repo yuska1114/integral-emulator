@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import {MEMORY_PROFILES,memoryProfile,memoryLabel} from './n64-memory.js';
 import {N64LogStore} from './n64-log-store.js';
 import {logFilename} from './n64-log-data.js';
 import {CheckpointStore} from './n64-checkpoint-store.js';
@@ -15,6 +16,10 @@ export function mountN64LogUI(emulator){
   $('n64-checkpoint-enabled').checked=emulator.checkpointsEnabled;
   $('n64-checkpoint-enabled').onchange=()=>{emulator.checkpointsEnabled=$('n64-checkpoint-enabled').checked;try{localStorage.setItem('integral-n64-checkpoints',emulator.checkpointsEnabled?'1':'0');}catch{}status('次回N64起動・RESETから適用します。ログとは独立した設定です。');};
   $('n64-log-enabled').onchange=()=>{emulator.diagnosticsEnabled=$('n64-log-enabled').checked;try{localStorage.setItem(preference,emulator.diagnosticsEnabled?'1':'0');}catch{}status('次回N64起動・RESETから適用します。');};
+  const memorySelect=$('n64-memory-profile');memorySelect.replaceChildren(...MEMORY_PROFILES.map(p=>new Option(memoryLabel(p),p.id)));
+  try{emulator.memoryProfile=memoryProfile(localStorage.getItem('integral-n64-memory-profile')||'A').id;}catch{emulator.memoryProfile='A';}
+  memorySelect.value=emulator.memoryProfile;
+  memorySelect.onchange=()=>{emulator.memoryProfile=memoryProfile(memorySelect.value).id;try{localStorage.setItem('integral-n64-memory-profile',emulator.memoryProfile);}catch{}status('次回N64起動・RESETからメモリ設定を適用します。');};
   const currentID=()=>emulator.log?.id||emulator.checkpoints?.session;
   function selection(){const row=rows.find(s=>s.id===select.value);$('n64-log-download').disabled=!row||!!row.checkpointOnly;$('n64-log-delete').disabled=!row||select.value===currentID();}
   emulator.onLogStatus=(text,error)=>{$('n64-log-live-status').textContent=text;if(dialog.open&&error)status(text,true);};
@@ -30,7 +35,7 @@ export function mountN64LogUI(emulator){
   }
   async function refreshCheckpoints(){const states=select.value?await checkpoints.list(select.value):[];$('n64-checkpoint-list').replaceChildren(...states.map(s=>new Option(`${s.frame}f · ${new Date(s.created).toLocaleTimeString()}`,String(s.frame))));$('n64-checkpoint-download').disabled=!states.length;}
   async function show(){dialog.showModal();status('端末内のログを読み込んでいます…');await emulator.log?.flush();await emulator.checkpoints?.flush();await emulator.checkpointFinishing;await refresh();status('JSONにはROM・SAV本体・ログイン情報を含めません。');}
-  for(const id of ['login-n64-logs','settings-n64-logs','game-n64-logs'])$(id).onclick=action(show);
+  for(const id of ['login-n64-logs','settings-n64-logs','game-n64-logs','n64-prelaunch-logs'])$(id).onclick=action(show);
   $('n64-log-close').onclick=()=>dialog.close();
   select.onchange=()=>{selection();refreshCheckpoints().catch(error=>status(error.message,true));};
   $('n64-checkpoint-download').onclick=action(async()=>{

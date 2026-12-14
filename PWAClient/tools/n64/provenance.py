@@ -41,5 +41,18 @@ metadata['diagnostics']['firstTlbFault']={'abi':1,'words':210,'writeOncePerWasmI
 metadata['diagnostics']['checkpoints']={'abi':1,'optIn':True,'intervalVIs':60,'retainedStates':10,'boundary':'end of retro_run after a completed core VI interval','stateFormat':'RetroArch RASTATE wrapping Mupen64Plus 1.9','compression':'gzip in a dedicated Worker','stateLoadCompletionCallback':True,'replayBeforeCoreFrameCallback':True,'replayEnabledInNormalPlay':False,'hostHeapAndGPUStateSerialized':False}
 from gliden64_backports import describe
 metadata['gliden64_backports']=describe(stage=2)
-(output/'provenance.json').write_text(json.dumps(metadata,indent=2)+'\n')
-print(json.dumps({'runtime':files,'source_files':len(entries)}))
+metadata['memoryComparisonBaseline']=json.loads((HERE/'memory-baseline.json').read_text())
+profiles=json.loads((HERE/'memory-profiles.json').read_text());catalog=[]
+for profile in profiles:
+ base=output/profile['base'];variant=json.loads(json.dumps(metadata))
+ variant['memoryProfile']=profile
+ variant['build'].update({'INITIAL_MEMORY':profile['initialMemory'],'INITIAL_HEAP':profile['initialMemory'],'STACK_SIZE':profile['stackSize'],'ALLOW_MEMORY_GROWTH':profile['allowMemoryGrowth']})
+ variant['files']={name:sha((base/name).read_bytes()) for name in ('mupen64plus_next_libretro.js','mupen64plus_next_libretro.wasm')}
+ if profile['id']=='A':variant['files']['source.tar.gz']=files['source.tar.gz'];primary=variant
+ else:
+  variant['sourceArchive']={'path':'../source.tar.gz','sha256':files['source.tar.gz']}
+  (base/'provenance.json').write_text(json.dumps(variant,indent=2)+'\n')
+ catalog.append({**profile,'files':variant['files'],**({'provenance_sha256':sha((base/'provenance.json').read_bytes())} if profile['id']!='A' else {})})
+primary['memoryProfiles']={'default':'A','variants':catalog}
+(output/'provenance.json').write_text(json.dumps(primary,indent=2)+'\n')
+print(json.dumps({'runtime':primary['files'],'profiles':catalog,'source_files':len(entries)}))
