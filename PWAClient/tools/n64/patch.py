@@ -50,3 +50,11 @@ if 'return new ColorBufferReaderWithReadPixels(_pTexture);\n#endif\n}' not in p.
 p=frontend/'emscripten/library_platform_emscripten.js'
 s=p.read_text().replace('RPE.sentinelPromise = navigator.wakeLock.request("screen");','RPE.sentinelPromise = navigator.wakeLock.request("screen").catch(function(){ return null; });');p.write_text(s)
 p=frontend/'Makefile.emulatorjs';p.write_text(p.read_text().replace('ERROR_ON_UNDEFINED_SYMBOLS=0','ERROR_ON_UNDEFINED_SYMBOLS=1'))
+from gliden64_backports import apply_series
+apply_series(stage=2)
+from video_probe_patch import apply as apply_video_probe
+apply_video_probe(core,HERE,edit)
+from cpu_probe_patch import apply as apply_cpu_probe
+apply_cpu_probe(core,HERE,edit)
+from checkpoint_patch import apply as apply_checkpoint
+apply_checkpoint(core,frontend,edit)

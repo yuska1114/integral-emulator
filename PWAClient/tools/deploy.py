@@ -16,6 +16,7 @@ def write_atomic(path,data):
 def deploy(bundle,digest,target,state_dir,apply=False):
     if os.geteuid()==0:raise ValueError('PWA updates must run without sudo')
     m=verify(bundle,digest)
+    if m.get('deployment_channel')=='development' and (target.name!='integral-emulator_pwa_dev' or state_dir.name!='integral-pwa-dev'):raise ValueError('development release must target only the development PWA and state directory')
     if target.is_symlink() or state_dir.is_symlink():raise ValueError('target/state symlink prohibited')
     if not target.is_dir() or target.stat().st_uid!=os.geteuid():raise ValueError('PWA target must belong to this user; complete one-time migration first')
     state_dir.mkdir(parents=True,exist_ok=True,mode=0o700);state_dir.chmod(0o700)

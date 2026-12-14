@@ -9,9 +9,11 @@ def next_patch(version):
     if not re.fullmatch(r'(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)',version):raise ValueError('PWA version must be major.minor.patch')
     major,minor,patch=map(int,version.split('.'));return f'{major}.{minor}.{patch+1}'
 
-def validate_release_version(version,previous=None):
+def validate_release_version(version,previous=None,*,development=False):
     if version=='0.4.0-beta' and previous is None:return
     next_patch(version)
+    if version.startswith('999.') and not development:raise ValueError('999 versions require the development channel')
+    if development and version=='999.0.0' and previous and not previous.startswith('999.'):return
     if previous=='0.4.0-beta':
         if version!='0.1.0':raise ValueError('initial independent PWA version must be 0.1.0')
     elif previous:

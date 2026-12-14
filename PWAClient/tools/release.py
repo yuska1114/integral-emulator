@@ -20,6 +20,9 @@ def verify(root,digest):
     if sha(raw)!=digest:raise ValueError('release manifest checksum mismatch')
     m=json.loads(raw)
     if m['schema']!='integral-pwa-release-v2' or not re.fullmatch(r'\d{8}T\d{6}Z',m['snapshot']) or not re.fullmatch(r'(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)',m['pwa_version']):raise ValueError('invalid PWA release')
+    development=m.get('deployment_channel')=='development'
+    if m.get('deployment_channel') not in (None,'development'):raise ValueError('invalid deployment channel')
+    if development != m['pwa_version'].startswith('999.') or (development and m['public_path']!='/integral-emulator_pwa_dev/'):raise ValueError('development channel/version/path mismatch')
     if any(n in m for n in ('server_version','base_server_manifest_sha256','base_pwa_manifest_sha256')):raise ValueError('server deployment dependency prohibited')
     name=f"INTEGRAL_PWA_{m['pwa_version']}_{m['snapshot']}_SOURCE.zip"
     if m['source_name']!=name or m['source_url']!=m['origin']+m['public_path']+'source/'+name:raise ValueError('source URL mismatch')

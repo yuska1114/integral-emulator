@@ -299,3 +299,142 @@ iPhone/Safari・ホーム画面PWA、長時間の音声品質、既存のゲー�
 0.2.2で旧0.1.6のN64機能を復元しました。GB/Mobile/ROOMのRTCとログイン画面の更新ボタンは0.2系の実装を維持します。N64の時刻もServer UTCのClock Providerから供給し、Transfer Pakの不足・不正なRTCを自動初期化しません。
 
 0.2.2のローカル検証では、MacのChrome / WebKitで合成ROMによる起動・描画・全タッチボタン・スティック・キーボード・Gamepad・4ポートTransfer Pak・SAV同期・RESET・EXIT・再読み込み復旧・GBへの切り替えを確認しました。両ブラウザーでログイン画面の更新処理も確認しています。Node 96件、Python 399件（対象外4件）、配布WASMと同じソースのMBC3 HALT・ラッチ・日数桁上がりのC試験も通過しています。iPhone実機や長時間の音声品質は未確認です。
+
+
+## 0.2.5: N64診断ログ
+
+N64を起動すると、5秒間隔の状態、入力、音声状態/予約量、WebGL状態、WASM標準出力/標準エラー、例外の元stackを端末内に記録します。WASMは0.2.4と同一で、ROM/SAV本体や認証情報をログへ含めず、サーバーへ自動送信しません。詳細なnative CPU/RSP/RDP/VIカウンターは製品用WASMに未実装のため取得せず、JSONのcapabilitiesで区別します。frameはfrontend計数です。
+
+- ゲーム画面の「記録」: pause/resumeせずフリーズ時点を記録・保存。メニューを開く操作による一時停止とは分けて記録します。
+- N64のGAME MENU: 「診断ログを保存」「診断ログをダウンロード」「保存した診断ログ」。SAV同期とは独立しています。
+- SETTINGSまたはログイン画面の「N64 診断ログ」: 再読み込み/再起動後も、端末に保存した試行を選んでJSON取得・削除できます。
+- 記録ON/OFFはログ画面で変更でき、次回N64起動から反映します。RESETは別試行として元の試行IDへ関連付けます。
+
+保存先は専用IndexedDB integral-n64-diagnostics-v1。既存のROM/SAV用DBは変更しません。通常はWorkerが1秒ごとにcommitし、2秒ごとのWorker heartbeatにメインスレッドの最終応答を記録。クラッシュ/強制終了前にcommit済みのログは残りますが、未保存の末尾やOSによるストレージ消去まで保証するものではありません。終了が確認できない試行は「終了未確認」と表示します。
+
+各試行は最大2MiB/5,000イベントの循環保存、古い試行は原則10件まで。省略数はJSONへ残します。操作中にログ保存が失敗してもゲームやSAV同期を診断機能から停止させません。SafariでDLが始まらない場合、表示された「JSONをダウンロード」リンクを押してください。元の例外stack、実Runtimeのhash/commit/設定、停止/背景移行の理由を保存します。画像の定期取得・WASM内メモリーガード・描画設定変更は行いません。
+
+## 0.2.6: N64描画経路の計測
+
+N64用WASMを固定ソース・Emscripten 3.1.74で再ビルドし、描画経路の16カウンターを追加しました。記録ONの起動だけ有効になり、従来の5秒間隔と「記録」操作でJSONへ保存します。更新後はSettingsの版数0.2.6を確認してからN64を起動してください。ゲームの操作と、異常後の記録・保存・ダウンロード手順は0.2.5と同じです。
+
+`snapshot.detail.video.counters`に累計、`videoProgress.interval`に前回採取からの差分と毎秒値、`videoProgress.inFlight`に開始と復帰の差を記録します。
+
+| カウンター | 意味 |
+| --- | --- |
+| `gfxTasks` / `audioTasks` | MupenのRSP実行入口で確認したタスク種別1 / 2の呼出数 |
+| `dlistDispatch` / `rdpDispatch` | HLEからDListを渡した回数 / HLEまたはCPUからRDPリストを渡した回数 |
+| `glideDlistEntered` / `glideDlistReturned` | GLideN64のDList処理への進入 / 復帰 |
+| `glideRdpEntered` / `glideRdpReturned` | GLideN64の直接RDPリスト処理への進入 / 復帰 |
+| `viEntered` / `viReturned` | GLideN64のVI画面更新処理への進入 / 復帰 |
+| `drawEntered` / `drawReturned` | GLideN64の三角形・矩形・線の描画処理への進入 / 復帰 |
+| `swapEntered` / `swapReturned` | GLideN64のバッファ交換処理への進入 / 復帰 |
+| `frontendNewFrames` / `frontendDuplicateFrames` | libretroから新しい画面を渡した回数 / 複製を要求した回数 |
+
+単位はタスク・リスト・呼出であり、RSPの個々の命令数ではありません。復帰は早期returnも含み、正しい絵を描いたことを保証しません。画面更新もソフトウェア上の引き渡しまでの計測で、GPU完了・Safariの合成・液晶表示・画素変化の保証ではありません。`pixelPresentationVerified`はfalseです。CPU/RSP/RDP/VIのレジスターやゲームRAMを読む機能は追加していません。
+
+例：frontendのフレーム数とVIが増え、gfxTasksから先が全て止まるならタスク供給側、gfxTasksだけ増えてdispatchが止まるならRSP/HLEへの受け渡し、DList処理が続いてもdraw/swapが止まるなら描画処理以降を調べます。ただし静止画面や正常な早期returnでも似た数値になり、単独で不具合とは判定しません。pause/resumeのイベントも合わせて読みます。
+
+カウンターはホスト側の84バイトの固定領域で、更新時にログ出力・時刻取得・メモリ確保・JS呼出・readPixels・GPU同期を行いません。32bitの周回は差分計算で扱います。640×480、preserveDrawingBuffer、CPU/RSP設定、SAV/RTC/Transfer Pakの仕様は維持しています。ただし計測によるWASM配置や実行タイミングの変化はあり得るため、再現しなくなっただけで修正済みとは判断しません。
+
+## 0.2.7: CPU・描画完了通知の計測
+
+N64診断snapshotへ`cpu`を追加しました。CPU PC、CP0 Status/Cause/EPC/BadVAddr/Count/Compare、SP/RA/GPの上下32bit、MI割込み/マスク、SP/DPの状態と保留イベントを読み取ります。読み取り時にCPUを進めたり、Countを更新したり、割込みを解除したりしません。CPUの一時停止・再開の仕様も維持します。
+
+`cpu.counters`は描画タスク開始/復帰、SP/DP完了イベントの予約/発行、MIへのraise/signal、ゲームによるclear、CPUの一般割込み/その他例外、TLB例外、イベント予約失敗を別計数します。直接RDP経路のようにsignalだけで通知する場合もあり、予約数と通知数が常に1対1とは限りません。
+
+`cpu.history.graphics`に描画/DP関連64件、`irq`にその他の選択した通知64件、`samples`に60 emulated VIごとのPC採取32件を別々に保持します。音声のSP通知や定期VIだけで描画履歴を上書きしません。一般例外はEPC/EXL更新後・例外ベクターへの移動前、TLB例外はBadVAddr更新直後に記録します。CPU割込み受付は全ての一般割込みを数え、個々のMIビットは採取時点の状態であり、そのビット単独が割込み原因だった証明ではありません。
+
+通常の5秒snapshotでは前回以降の残存履歴だけを出力します。「記録」では変化のない描画履歴も含め、各リングの残存履歴を再収録します。全イベントの完全なトレースではなく、特定イベントは種類ごとに1VIあたり最大4件へ間引きます（累計カウンターは別に加算）。リング上書き数は`overwrittenSinceLast`、間引き・選択条件は`historyPolicy`に記載します。DMEMのtaskTypeは現在値で、通知と過去の個別タスクを一意に結び付けるIDではありません。
+
+記録OFFの起動ではCPU計測も無効です。固定約11KiBのホスト領域を使い、ゲームRAM、ROM/SAV本体、画素の連続取得、全命令トレースは追加していません。既存の2MiB循環保存上限は維持するため、計測量に応じ古いイベントは省略されます。再現しなくなった場合も計測によるタイミング変化を考慮し、不具合修正済みとは判断しません。
+
+割込み経路も動作させるオリジナル検証ROMによるローカル試験:
+
+```sh
+PYTHONPATH=src python3 PWAClient/tools/test_n64.py --output dist/n64-cpu-test \
+  --browser webkit --irq-probe --playwright /absolute/path/to/playwright/index.mjs \
+  --browsers /absolute/path/to/playwright/browsers
+```
+
+実際の不具合再現は利用者が手動操作し、従来どおりメニューを開く前に「記録」、その後に診断ログをDLしてください。
+
+## 0.2.8: 最初のTLB例外を固定保存
+
+最初のTLB例外を通常のIRQリングから分離し、WASMの専用840バイト領域へ一度だけ保存します。`cpu.firstTlbFault`には例外処理による書換え前の状態、EPC調整後・例外ベクターへ移動した状態、アクセス種別（read/write/instruction-fetch）、対象アドレス、全32 GPRの上下32bit、入口PC/調整後EPCの各前後4命令を記録します。入口PCは実装上、問題の命令の次を指す場合があるため、`incoming.pc`と`vectorEntry.epc`を区別してください。
+
+近傍命令はKSEG0/KSEG1の直接RDRAM範囲だけを境界確認して読みます。対象が未マップ領域、MMIO、ROM等なら`available:false`とし、計測のためのTLB変換やMMIOアクセスは行いません。ゲームRAMの書換え、全メモリダンプ、命令の連続トレースは追加していません。
+
+最初の5秒採取または「記録」時に`first-tlb-fault`イベントを保存し、`session.metadata.firstTlbFault`にも固定します。通常の循環イベントが削除されても、その試行のメタデータから取得できます。再発した例外は累計へ加算しますが、最初の詳細は置き換えません。RESETは新WASM/新試行になるため、その試行の最初から再度記録します。既存DBのスキーマ変更やROM/SAVの移行はありません。
+
+取得は従来どおり、異常時にメニューを開く前に「記録」、その後に診断ログをDLします。WASM内の未採取情報は、ブラウザがJSへ戻らず終了した場合までは保存を保証しません。
+
+2回のTLB例外（0番地のloadとstore）を起こし、例外後も動くオリジナル検証ROMの試験:
+
+```sh
+PYTHONPATH=src python3 PWAClient/tools/test_n64.py --output dist/n64-first-fault-test \
+  --browser webkit --tlb-probe --playwright /absolute/path/to/playwright/index.mjs \
+  --browsers /absolute/path/to/playwright/browsers
+```
+
+## 0.2.9: 停止前のステートを60fごとに保存・再生
+
+「N64 診断ログ」で「60fごとにステート記録（直近10回）」をONにし、N64を新しく起動してください。既定はOFFで、変更は次回起動からです。0.2.9ではログも同時にONになります。開発版999.0.0以降では両設定は独立しています。実行したコアの60 VIごとにステートを保存し、直近10回を端末内に保持します（NTSCで約10秒）。古いJSONログからステートを復元することはできません。
+
+異常を見たら、ゲーム画面の「記録」を押してください。ゲームを一時停止せず、ステート履歴を固定して上書きを止めます。最初のTLB例外でも自動で履歴を固定しますが、TLB例外が全て不具合とは限りません。固定後もゲームと通常のログ記録は続きます。再度ステート記録するにはRESETまたは起動し直してください。JSへ戻らない停止でもWorkerが既に保存した分は残りますが、未送信の状態やOSによる保存領域の消去は保証しません。
+
+メニュー → 保存した診断ログで、試行とステートのフレームを選び「再現データをダウンロード」を押します。1つの`.n64repro`に選択したステート、N64/Transfer PakのSAV・コントローラーパック、入力履歴、時刻、設定、実行ファイルのSHA-256、診断JSONをまとめます。ROMファイルやログイン情報は含めませんが、ゲームRAM・ゲーム中のデータ・SAV内容を含みます。自動アップロードせず、Git/配信ソースにも含めません。別の時点が必要なら、残した10件から選び直して書き出せます。
+
+端末内では専用のIndexedDBへgzip圧縮して保存します。圧縮・書込みは専用Workerで1件ずつ行い、処理が追いつかなければ次の採取を見送り、`checkpoint-skipped`をログに残します。保存中の経過フレーム・所要時間、圧縮後のサイズも記録します。各試行10件、試行数10件、全体192MiBを上限に古いデータを削除し、容量不足時はステート記録だけを止めます。保存が一度に大量のメモリーを使うため、iPhone実機での保存時間・発熱・再現性への影響は次の試行で確認してください。
+
+### ローカルで同じRuntimeへ復元
+
+このリリースのソースを使って、リポジトリのルートから実行します。
+
+```sh
+python3 PWAClient/tools/replay_n64.py
+```
+
+`http://127.0.0.1:8091/`を開き、`.n64repro`と元と同じN64 ROMを選択します。Transfer Pakを使った試行では、同じGB ROMもまとめて選択してください。「復元（停止状態）」→「再開」で、保持中の入力と保存後の入力変更をコアのフレーム境界に反映します。手動操作、一時停止、検証ログDLも可能です。ROMのSHA-256、JS/WASMのSHA-256、コア設定が異なる場合は再生を拒否します。入力履歴が欠落した場合や強制終了で末尾を確認できない場合は、「保存後の入力も再生」を外して、ステートだけを復元して手動操作できます。
+
+サーバーはloopback限定・読み取り専用で、認証、既存APIへの接続、SAV同期を行いません。ROMはブラウザーのファイル選択から読み込み、サーバーへ送信しません。元の`.state`を取り出す機能もあります。独立した`investigation/mupen64plus-next-webgl`の別debug/releaseビルドへの読込み互換性、Transfer Pakの初期化の差分は未確認です。最初の再現試験はこの同一Runtimeのページで行ってください。
+
+ステートはゲストのCPU/RAM等を復元しますが、WASMのネイティブヒープ全体、アロケーター、GLideN64の全キャッシュ、WebGL/GPU/ブラウザーの内部状態、元の通信や休止時間までは復元しません。入力のフレーム位置とRTCの保存時刻を引き継いでも、同じ異常の再発を保証するものではありません。再現しなかった場合も、これらの状態や計測によるタイミング変化を原因候補から除外しないでください。
+
+### 合成ROMによる自動検証
+
+```sh
+npm --prefix PWAClient test
+PYTHONPATH=src python3 PWAClient/tools/test_n64.py --output dist/n64-checkpoint-test \
+  --browser webkit --checkpoint-probe --playwright /absolute/path/to/playwright/index.mjs \
+  --browsers /absolute/path/to/playwright/browsers
+node PWAClient/tests/n64-replay-browser.mjs \
+  /absolute/path/to/playwright/index.mjs /absolute/path/to/playwright/browsers \
+  dist/n64-checkpoint-test dist/n64-checkpoint-replay webkit
+```
+
+`--tlb-probe --checkpoint-probe`では、最初の例外の前のステートを保持し、その後の上書きが止まることを検証します。自動試験で市販ROMは起動しません。
+
+
+## 開発版999.0.0: GLideN64 stage2
+
+開発版の配信先は `https://kanachan.mydns.jp/integral-emulator_pwa_dev/` です。通常版 `/integral_emulator_pwa/`（0.2.4）とは別に更新します。
+
+固定コア `4a3925d2861f17719586dffb178c1dd5339d3a68` に、調査環境stage2と同じ7件（4d297aa、4abd459、7462429、47473c2、0f61a13、068a5ff、e410f16）を適用しています。7f2a9c7は含めません。パッチ原本、適用順、e410f16のRDRAMSize境界調整は `tools/n64/gliden64-backports/` に収録。ReadPixelsフォールバック、640×480、描画バッファ保持、ビルドフラグ、ステート形式は従来どおりです。実際の適用ファイルSHA-256は `runtime/n64/provenance.json` の `gliden64_backports` に記録します。
+
+「N64 診断ログ」（ログイン画面・SETTINGS・ゲームメニュー）で、ログと60fごとのステート保存を**別々にON/OFF**にできます。変更は次回N64起動またはRESETから反映し、端末に記憶します。ログの既定ON／ステートの既定OFFを維持します。両方OFFなら記録Workerとnative計測を起動しません。ステートのみONでは60 VI採取・例外前固定のためnativeカウンターを動かしますが、診断JSONイベントの定期収集は行いません。入力履歴・ROM識別hash・設定は再現データに必要なステート付帯情報として保存します。
+
+ステートだけをONにした試行は一覧に「ステートのみ」と表示します。JSONログDLは無効ですが、再現データDLと終了後の削除が可能です。停止を見つけたら「記録」で履歴を固定してください。ON/OFF変更で既存の記録は削除しません。自動採取は圧縮・書込み中には見送るため、端末の負荷によって60f間隔に欠落が生じる場合があります。
+
+999.0.0の再現データは、**999.0.0に対応するこのPWAソース**の `tools/replay_n64.py` で復元してください。調査環境の固定0.2.9参照ランタイムとはWASMが異なるため、互換性チェックにより拒否されます。古いステートと新しいRuntimeを混ぜて比較しないでください。
+
+開発用パッケージの作成は次のとおりです（通常版への誤配備を拒否します）。
+
+```sh
+python3 PWAClient/tools/version.py
+python3 PWAClient/tools/build_release.py --development \
+  --public-path /integral-emulator_pwa_dev/ --previous /path/to/dev-current.json \
+  --output dist/pwa-dev-release
+```
+
+合成ROM試験の `--recording-only` は設定の独立性・次回起動・永続化・記録停止を確認します。`--log-off` と `--checkpoint-probe` の有無で4通りを試せます。従来のオプション無し／checkpoint試験も維持しています。

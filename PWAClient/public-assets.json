@@ -45,5 +45,16 @@
   "runtime/n64/mupen64plus_next_libretro.js": "text/javascript; charset=utf-8",
   "runtime/n64/mupen64plus_next_libretro.wasm": "application/wasm",
   "runtime/n64/provenance.json": "application/json; charset=utf-8",
-  "N64-LICENSE.txt": "text/plain; charset=utf-8"
+  "N64-LICENSE.txt": "text/plain; charset=utf-8",
+  "n64-log-store.js": "text/javascript; charset=utf-8",
+  "n64-log-data.js": "text/javascript; charset=utf-8",
+  "n64-log-worker.js": "text/javascript; charset=utf-8",
+  "n64-diagnostics.js": "text/javascript; charset=utf-8",
+  "n64-log-ui.js": "text/javascript; charset=utf-8",
+  "n64-video-probe.js": "text/javascript; charset=utf-8",
+  "n64-cpu-probe.js": "text/javascript; charset=utf-8",
+  "n64-repro.js": "text/javascript; charset=utf-8",
+  "n64-checkpoint-store.js": "text/javascript; charset=utf-8",
+  "n64-checkpoint-worker.js": "text/javascript; charset=utf-8",
+  "n64-checkpoints.js": "text/javascript; charset=utf-8"
 }

@@ -3,7 +3,7 @@
 """Original MIPS III smoke ROMs. No Nintendo IPL3, game or SDK data."""
 from pathlib import Path
 import json,struct,hashlib
-R={'zero':0,'t0':8,'t1':9,'t2':10,'t3':11,'t4':12,'t5':13,'t6':14,'t7':15,'s0':16,'s1':17,'s2':18,'s3':19,'s4':20,'s5':21,'s6':22,'s7':23,'t8':24,'t9':25}
+R={'zero':0,'t0':8,'t1':9,'t2':10,'t3':11,'t4':12,'t5':13,'t6':14,'t7':15,'s0':16,'s1':17,'s2':18,'s3':19,'s4':20,'s5':21,'s6':22,'s7':23,'t8':24,'t9':25,'k0':26,'k1':27}
 class Assembler:
  def __init__(self):self.words=[];self.labels={};self.branches=[]
  def emit(self,w):self.words.append(w&0xffffffff)
@@ -19,7 +19,7 @@ class Assembler:
  def finish(self):
   for n,op,rs,rt,name in self.branches:self.words[n]=(op<<26)|(R[rs]<<21)|(R[rt]<<16)|((self.labels[name]-n-1)&65535)
   return b''.join(struct.pack('>I',w) for w in self.words)
-def generate(mode, probes=False):
+def generate(mode, probes=False, interrupts=False, faults=False):
  boot=Assembler();boot.li('t0',0xb0001000);boot.li('t1',0x80000400);boot.li('t2',0xb0009000);boot.label('copy');boot.lw('t3',0,'t0');boot.sw('t3',0,'t1');boot.add('t0','t0',4);boot.add('t1','t1',4);boot.branch(5,'t0','t2','copy');boot.li('t0',0x80000400);boot.reg(8,'zero','t0');boot.emit(0)
  a=Assembler();a.emit(0x40806000) # MTC0 zero, Status: interrupts disabled.
  for r,v in [('s0',0xa4400000),('s1',0xa0010000),('s2',0xa0100000),('s4',0xa4800000),('s5',0xa0003000),('s6',0xa4100000),('s7',0xa0004000)]:a.li(r,v)
@@ -42,7 +42,24 @@ def generate(mode, probes=False):
     pak(port,0xa000,1);pak(port,0xc000,8);pak(port,0xa000,2);pak(port,0xe000,0x17)
     pak(port,0xa000,1);pak(port,0xc000,0)
    pak(port,0xa000,2);pak(port,0xe000,0x71+port)
+ if interrupts or faults:
+  # Original guest IRQ handler: acknowledge DP/VI and return with ERET.
+  # Uses only k0/k1, which the test program does not otherwise use.
+  h=Assembler()
+  if faults:
+   h.emit(0x401a6800);h.i(12,'k0','k0',0x7c);h.branch(4,'k0','zero','irq')
+   h.emit(0x401b7000);h.add('k1','k1',4);h.emit(0x409b7000);h.emit(0x42000018);h.emit(0)
+   h.label('irq')
+  h.li('k0',0xa4300000);h.li('k1',0x800);h.sw('k1',0,'k0');h.li('k0',0xa4400000);h.sw('zero',0x10,'k0');h.emit(0x42000018);h.emit(0);h.finish()
+  for vector in ([0x80000000,0x80000180] if faults else [0x80000180]):
+   a.li('t1',vector)
+   for i,value in enumerate(h.words):a.li('t0',value);a.sw('t0',i*4,'t1')
+  a.li('t0',0xa430000c);a.li('t1',0x880);a.sw('t1',0,'t0')
+  a.li('t0',0x401);a.emit(0x40886000) # MTC0 t0, Status: IE + IM2, EXL/ERL clear.
  a.label('frame');a.add('s3','s3',1);a.sw('s3',4,'s1')
+ if faults:
+  a.add('t0','zero',120);a.branch(5,'s3','t0','after_load_fault');a.li('t2',0x12345678);a.lw('t2',0,'zero');a.emit(0);a.label('after_load_fault')
+  a.add('t0','zero',240);a.branch(5,'s3','t0','after_store_fault');a.sw('t2',0,'zero');a.emit(0);a.label('after_store_fault')
  # Controller 1 read through the emulated PIF/SI DMA, not a host-side marker.
  for off in range(0,64,4):a.sw('zero',off,'s5')
  for off,val in [(0,0xff010401),(8,0xfe000000),(60,1)]:a.li('t0',val);a.sw('t0',off,'s5')

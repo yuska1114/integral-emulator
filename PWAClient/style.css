@@ -201,3 +201,11 @@ html.editing-layout *, #layout-editor * { -webkit-user-select: none; user-select
  .n64-stick{left:14%;bottom:6px;width:76px;height:76px;}.n64-stick span{left:17px;top:17px;}
  .n64-cbuttons{right:2%;top:42px;transform:scale(.75);transform-origin:top right;}.n64-ab{right:2%;bottom:5px;}
 }
+
+/* N64 logs remain usable after a reload and without a signed-in session. */
+#n64-log-dialog{max-width:34rem;max-height:85dvh;overflow:auto;touch-action:pan-y}
+#n64-log-dialog select{max-width:100%}
+#n64-log-file{display:block;padding:1rem;overflow-wrap:anywhere}
+#n64-log-live-status{display:block;margin-top:.6rem;overflow-wrap:anywhere}
+#mark-n64-freeze{flex:0 0 auto;font-size:.75rem;padding:.35rem .6rem}
+#n64-log-actions{border-top:1px solid var(--border,#445);margin-top:.6rem;padding-top:.6rem}

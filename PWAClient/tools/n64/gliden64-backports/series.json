@@ -1,0 +1,181 @@
+{
+  "schema": "gliden64-backport-series-v1",
+  "base_lab_commit": "a50654c2f10a02e9c8ddec86464de349a4e1ef26",
+  "core_commit": "4a3925d2861f17719586dffb178c1dd5339d3a68",
+  "upstream_repository": "https://github.com/gonetz/GLideN64",
+  "default_stage": 2,
+  "excluded": [
+    "7f2a9c74be293ce1fc3855bb9bc6a7dbc07f27dd"
+  ],
+  "baseline_files": {
+    "src/BufferCopy/DepthBufferToRDRAM.cpp": "a89e9a8a4c9c4ec1b2e7499f4ff1a4963e3ddab65fea32943b4253cf9d93a68b",
+    "src/BufferCopy/RDRAMtoColorBuffer.cpp": "4b5dcff55041190415c03eef0fac7fef2b217f0bac3d76aa08e0378d033cbb6c",
+    "src/FrameBufferInfo.cpp": "e77db74de702ef60e00e64df446b5baf48e6a8b0732055598a343208bddd3881",
+    "src/GLideNHQ/TxUtil.cpp": "50ddd2b7a7046b0715ee8a84536f0be630788944a7495d74fcc30188a2e3696a",
+    "src/Graphics/ColorBufferReader.cpp": "903019999a2f673fd09fd0319d4465975851ecad4ddec9b1759c245b54e13d4b",
+    "src/Neon/RSP_LoadMatrixNeon.cpp": "4a946c4bf4be6ad14bd344f06c844fbd0b73fdd0e2524d06387a38734dc15f4e",
+    "src/RSP.h": "dff35d9f59301751934bbaf457019bb3569e5e836591ff4e4f4e13f0287e45fb",
+    "src/RSP_LoadMatrix.cpp": "7f44bf1566be25fa18975547e29f9ad4061cf0a9fcde75cda15d6b4d4d0ca637",
+    "src/RSP_LoadMatrixX86.cpp": "a7c49ced03a0d2102fdc255a75ad3eed3a27948e949c8ed24c5631267befe17c",
+    "src/Textures.h": "d11358e70dacee8f047222989d6bfaca0d85e0958e9866a7617ef374f2d3696d",
+    "src/gSP.cpp": "24de1723a25de28fdfb4b3bc238703ae4a044458c3cf5dc7e13d2b12bdece04c",
+    "src/uCodes/F5Indi_Naboo.cpp": "d047b54b933152256b86e901718a801a1be6a69303b370f6ae20831e0b92d838",
+    "src/uCodes/ZSort.cpp": "d9da1ecc0cfe7e61290b95db460237832037db2eb551b52d7c087732537e7bc0",
+    "src/uCodes/ZSortBOSS.cpp": "7c4de781c2b45b658835fd0c52cf6dcfbf2d64f5ce2ab2bc99648c5ad0a5786f"
+  },
+  "commits": [
+    {
+      "id": "4d297aa",
+      "sha": "4d297aa15497f33a4a07c2b0058fce046716ced5",
+      "stage": 1,
+      "url": "https://github.com/gonetz/GLideN64/commit/4d297aa15497f33a4a07c2b0058fce046716ced5",
+      "upstream_patch": "upstream/4d297aa.patch",
+      "upstream_sha256": "c8116b5d0253b7522ff6142e5cf10e671f474edb30bea648c529c83a28c80aa8",
+      "patch": "upstream/4d297aa.patch",
+      "patch_sha256": "c8116b5d0253b7522ff6142e5cf10e671f474edb30bea648c529c83a28c80aa8",
+      "files": [
+        "src/BufferCopy/DepthBufferToRDRAM.cpp"
+      ],
+      "adaptations": []
+    },
+    {
+      "id": "4abd459",
+      "sha": "4abd459aa61208f3bd9cf2ca831a05df57438de0",
+      "stage": 1,
+      "url": "https://github.com/gonetz/GLideN64/commit/4abd459aa61208f3bd9cf2ca831a05df57438de0",
+      "upstream_patch": "upstream/4abd459.patch",
+      "upstream_sha256": "3941ee2f0624603a065f11d1c017f971204f43d72a6cf02535a8ffbe1001b67d",
+      "patch": "upstream/4abd459.patch",
+      "patch_sha256": "3941ee2f0624603a065f11d1c017f971204f43d72a6cf02535a8ffbe1001b67d",
+      "files": [
+        "src/Textures.h"
+      ],
+      "adaptations": []
+    },
+    {
+      "id": "7462429",
+      "sha": "7462429e71d653654396aa46824797ffdc2224bb",
+      "stage": 1,
+      "url": "https://github.com/gonetz/GLideN64/commit/7462429e71d653654396aa46824797ffdc2224bb",
+      "upstream_patch": "upstream/7462429.patch",
+      "upstream_sha256": "a52bbec2a721494785530d65f02447ce0e05dfb46684b9958aca39f354ebc586",
+      "patch": "upstream/7462429.patch",
+      "patch_sha256": "a52bbec2a721494785530d65f02447ce0e05dfb46684b9958aca39f354ebc586",
+      "files": [
+        "src/FrameBufferInfo.cpp"
+      ],
+      "adaptations": []
+    },
+    {
+      "id": "47473c2",
+      "sha": "47473c2bffae8bc96621ce7880afaeaf4ef55db0",
+      "stage": 1,
+      "url": "https://github.com/gonetz/GLideN64/commit/47473c2bffae8bc96621ce7880afaeaf4ef55db0",
+      "upstream_patch": "upstream/47473c2.patch",
+      "upstream_sha256": "8d21843fbdf10af7ea0eb39da4a2ced571f1a808eefd6be576218a652f3abae7",
+      "patch": "upstream/47473c2.patch",
+      "patch_sha256": "8d21843fbdf10af7ea0eb39da4a2ced571f1a808eefd6be576218a652f3abae7",
+      "files": [
+        "src/GLideNHQ/TxUtil.cpp"
+      ],
+      "adaptations": []
+    },
+    {
+      "id": "0f61a13",
+      "sha": "0f61a134c208551b86f97277c4a69bee154dd163",
+      "stage": 1,
+      "url": "https://github.com/gonetz/GLideN64/commit/0f61a134c208551b86f97277c4a69bee154dd163",
+      "upstream_patch": "upstream/0f61a13.patch",
+      "upstream_sha256": "dd259f075904636b9a74824c0739693a22a7aba26b6a1c194ed3a6614f18a791",
+      "patch": "upstream/0f61a13.patch",
+      "patch_sha256": "dd259f075904636b9a74824c0739693a22a7aba26b6a1c194ed3a6614f18a791",
+      "files": [
+        "src/BufferCopy/RDRAMtoColorBuffer.cpp"
+      ],
+      "adaptations": []
+    },
+    {
+      "id": "068a5ff",
+      "sha": "068a5ff40719a39ada8bc3eaa61fc1e21e2a575a",
+      "stage": 2,
+      "url": "https://github.com/gonetz/GLideN64/commit/068a5ff40719a39ada8bc3eaa61fc1e21e2a575a",
+      "upstream_patch": "upstream/068a5ff.patch",
+      "upstream_sha256": "08705847a863400c078c1cf3d9deb7b9e178d89cac145adb70e8edce3d002488",
+      "patch": "upstream/068a5ff.patch",
+      "patch_sha256": "08705847a863400c078c1cf3d9deb7b9e178d89cac145adb70e8edce3d002488",
+      "files": [
+        "src/Graphics/ColorBufferReader.cpp"
+      ],
+      "adaptations": []
+    },
+    {
+      "id": "e410f16",
+      "sha": "e410f16e0ae29fe0eac169d2e537eb6804882a28",
+      "stage": 2,
+      "url": "https://github.com/gonetz/GLideN64/commit/e410f16e0ae29fe0eac169d2e537eb6804882a28",
+      "upstream_patch": "upstream/e410f16.patch",
+      "upstream_sha256": "8ccbab611e81fe23ca34014bec5f3d9573032d125d8ec06574034d2d51f83d24",
+      "patch": "adapted/e410f16.patch",
+      "patch_sha256": "c8d769dab225e618702a7262fb6cf5a3f8a3d642bb6efd7677c90eb6f2fba815",
+      "files": [
+        "src/Neon/RSP_LoadMatrixNeon.cpp",
+        "src/RSP.h",
+        "src/RSP_LoadMatrix.cpp",
+        "src/RSP_LoadMatrixX86.cpp",
+        "src/gSP.cpp",
+        "src/uCodes/F5Indi_Naboo.cpp",
+        "src/uCodes/ZSort.cpp",
+        "src/uCodes/ZSortBOSS.cpp"
+      ],
+      "adaptations": [
+        {
+          "reason": "RDRAMSize is the final valid byte address, not byte count. Include that final byte in the 64-byte range check.",
+          "files": [
+            "src/RSP_LoadMatrix.cpp",
+            "src/RSP_LoadMatrixX86.cpp",
+            "src/Neon/RSP_LoadMatrixNeon.cpp"
+          ],
+          "change": "Only three guard expressions: require a last-address difference of at least 63 instead of 64; retain the address > RDRAMSize guard."
+        }
+      ]
+    }
+  ],
+  "excluded_files": {
+    "src/Graphics/OpenGLContext/opengl_BufferedDrawer.cpp": "db4149465d8b5827a470f5f314facd34d7808c1aae74d7e8e94cb804468d9f70",
+    "src/Graphics/OpenGLContext/opengl_BufferedDrawer.h": "95934556d7b6a6e010a9adc24d9832ffa55b86aafc47f2c76cdb997613bf76bb"
+  },
+  "stage_files": {
+    "1": {
+      "src/BufferCopy/DepthBufferToRDRAM.cpp": "f1334745cd9bc3a9e3d431a5a35e02b49e8e50fc64e2e26e63b7ec9f75bd3bbb",
+      "src/BufferCopy/RDRAMtoColorBuffer.cpp": "93aaa2d28dbb081c39f51bc1686d0b3435185c25ebcf706fd24c90f6ef329595",
+      "src/FrameBufferInfo.cpp": "d5e786077aadfe6c8e5b487ab94f27a63eb776b4a483eeececd530cc0e0f7a90",
+      "src/GLideNHQ/TxUtil.cpp": "9142491aaf5c06e779d9a1baa5b9c08df9732bba14adb91cdc8de7bedec096b5",
+      "src/Graphics/ColorBufferReader.cpp": "903019999a2f673fd09fd0319d4465975851ecad4ddec9b1759c245b54e13d4b",
+      "src/Neon/RSP_LoadMatrixNeon.cpp": "4a946c4bf4be6ad14bd344f06c844fbd0b73fdd0e2524d06387a38734dc15f4e",
+      "src/RSP.h": "dff35d9f59301751934bbaf457019bb3569e5e836591ff4e4f4e13f0287e45fb",
+      "src/RSP_LoadMatrix.cpp": "7f44bf1566be25fa18975547e29f9ad4061cf0a9fcde75cda15d6b4d4d0ca637",
+      "src/RSP_LoadMatrixX86.cpp": "a7c49ced03a0d2102fdc255a75ad3eed3a27948e949c8ed24c5631267befe17c",
+      "src/Textures.h": "4c3e116ca402604917ee42b2ff5bfcebdad0746454e97af8b90bd55a30576409",
+      "src/gSP.cpp": "24de1723a25de28fdfb4b3bc238703ae4a044458c3cf5dc7e13d2b12bdece04c",
+      "src/uCodes/F5Indi_Naboo.cpp": "d047b54b933152256b86e901718a801a1be6a69303b370f6ae20831e0b92d838",
+      "src/uCodes/ZSort.cpp": "d9da1ecc0cfe7e61290b95db460237832037db2eb551b52d7c087732537e7bc0",
+      "src/uCodes/ZSortBOSS.cpp": "7c4de781c2b45b658835fd0c52cf6dcfbf2d64f5ce2ab2bc99648c5ad0a5786f"
+    },
+    "2": {
+      "src/BufferCopy/DepthBufferToRDRAM.cpp": "f1334745cd9bc3a9e3d431a5a35e02b49e8e50fc64e2e26e63b7ec9f75bd3bbb",
+      "src/BufferCopy/RDRAMtoColorBuffer.cpp": "93aaa2d28dbb081c39f51bc1686d0b3435185c25ebcf706fd24c90f6ef329595",
+      "src/FrameBufferInfo.cpp": "d5e786077aadfe6c8e5b487ab94f27a63eb776b4a483eeececd530cc0e0f7a90",
+      "src/GLideNHQ/TxUtil.cpp": "9142491aaf5c06e779d9a1baa5b9c08df9732bba14adb91cdc8de7bedec096b5",
+      "src/Graphics/ColorBufferReader.cpp": "4015384f2feac926c1bf0f5b8fe5533a5544c08658202c45f4a84e503fb7a19b",
+      "src/Neon/RSP_LoadMatrixNeon.cpp": "61b361434a1c6e32464b4322495ad91be0792860d90527311bf46fa4a642c43c",
+      "src/RSP.h": "5a470db57e2867599194f9cf87fd3111021c9f9a3e8c1febab07539c7ed21a93",
+      "src/RSP_LoadMatrix.cpp": "20ef5bf6e186193c486b616f481e83b8c3c4e8329034d1539e2ce5136b581d1c",
+      "src/RSP_LoadMatrixX86.cpp": "fb615c862960925a34e122a25590451a7e449a591a46ccf00330ce3458a3eb13",
+      "src/Textures.h": "4c3e116ca402604917ee42b2ff5bfcebdad0746454e97af8b90bd55a30576409",
+      "src/gSP.cpp": "7636206b4d7324d4650900e56d3326470ec075b99a6c02e280654e6023c6fb63",
+      "src/uCodes/F5Indi_Naboo.cpp": "989ffdcf8c420a2fd494e9daa7ff3ade9adb1936699bfe537021ac5b3252c48d",
+      "src/uCodes/ZSort.cpp": "f4f8258bd255d64fcc2b99fd8192587b30502b3bc22195ce011d5c24771d709d",
+      "src/uCodes/ZSortBOSS.cpp": "15fbecf3809c7cd7e68327b2b3a38556f1cdfcbf475f211b1bb8c9d656ef9f97"
+    }
+  }
+}

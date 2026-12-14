@@ -12,8 +12,22 @@ export EM_CACHE="$PWA_N64_WORK/em-cache"
 export INTEGRAL_N64_WORK="$PWA_N64_WORK"
 mkdir -p "$PWA_N64_WORK/logs" runtime/n64
 python3 tools/n64/patch.py
+# Upstream make does not reliably track our added header dependencies. Never
+# package new observer sources with an old object file after a header change.
+python3 - <<'PY' > "$PWA_N64_WORK/build-inputs.pending"
+import hashlib
+from pathlib import Path
+paths=[Path('tools/build_n64_runtime.sh'),Path('tools/n64/sources.lock.json'),*sorted(Path('tools/n64').glob('*.h')),Path('tools/n64/gliden64_backports.py'),*sorted(p for p in Path('tools/n64/gliden64-backports').rglob('*') if p.is_file())]
+h=hashlib.sha256()
+for path in paths:h.update(str(path).encode());h.update(path.read_bytes())
+print(h.hexdigest())
+PY
+if ! cmp -s "$PWA_N64_WORK/build-inputs.pending" "$PWA_N64_WORK/build-inputs.sha256"; then
+  emmake make -C "$PWA_N64_WORK/vendor/ejs-mupen64plus-next" platform=emscripten clean > "$PWA_N64_WORK/logs/clean.log" 2>&1
+fi
 emmake make -C "$PWA_N64_WORK/vendor/ejs-mupen64plus-next" -j"${JOBS:-8}" platform=emscripten CPPFLAGS= > "$PWA_N64_WORK/logs/core.log" 2>&1
 cp "$PWA_N64_WORK/vendor/ejs-mupen64plus-next/mupen64plus_next_libretro_emscripten.bc" "$PWA_N64_WORK/vendor/ejs-retroarch/libretro_emscripten.a"
 emmake make -C "$PWA_N64_WORK/vendor/ejs-retroarch" -f Makefile.emulatorjs -j"${JOBS:-8}" TARGET=mupen64plus_next_libretro.js HAVE_THREADS=0 ASYNC=1 HAVE_OPENGLES3=1 STACK_SIZE=134217728 INITIAL_HEAP=536870912 HAVE_CHD=0 HAVE_7ZIP=0 HAVE_RWEBAUDIO=1 LIGHT_DEBUG=0 > "$PWA_N64_WORK/logs/frontend.log" 2>&1
 cp "$PWA_N64_WORK/vendor/ejs-retroarch/mupen64plus_next_libretro.js" "$PWA_N64_WORK/vendor/ejs-retroarch/mupen64plus_next_libretro.wasm" runtime/n64/
 python3 tools/n64/provenance.py
+cp "$PWA_N64_WORK/build-inputs.pending" "$PWA_N64_WORK/build-inputs.sha256"

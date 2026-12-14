@@ -1,0 +1,364 @@
+From e410f16e0ae29fe0eac169d2e537eb6804882a28 Mon Sep 17 00:00:00 2001
+From: Sergey Lipskiy <gonetz@ngs.ru>
+Date: Sun, 26 Jul 2026 13:49:02 +0700
+Subject: [PATCH] RSP_LoadMatrix: bounds check the address, fix strict
+ aliasing, return bool
+
+RSP_LoadMatrix built a _N64Matrix* by casting &RDRAM[address]. That
+violates strict aliasing and assumes an alignment an arbitrary display
+list address does not provide. It also read 64 bytes with no check that
+they lie inside RDRAM. Only the three gSP.cpp callers guarded the address
+beforehand; the seven uCode call sites did not, so a malformed display
+list could read past the end of RDRAM.
+
+The generic implementation now reads each element with memcpy from
+computed byte offsets, and the NEON one memcpy's the 64 bytes into a
+naturally aligned local before running the intrinsics over it. Neither
+overlays a struct on RDRAM any more. The X86 asm reads through esi with a
+memory clobber and needed no aliasing change.
+
+All three implementations validate the address and return false when it
+does not hold a whole matrix, leaving mtx untouched. The check is written
+as 'address > RDRAMSize || RDRAMSize - address < 64' rather than
+'address + 64 > RDRAMSize' because address is untrusted and the addition
+wraps: 0xFFFFFFC0 + 64 is 0, which passes the naive form.
+
+Callers now check the result:
+
+- gSP.cpp: the pre-checks are redundant once the callee validates, so
+  they are replaced by the return value test. Their DebugMsg output is
+  preserved in the failure branch.
+- ZSort.cpp, ZSortBOSS.cpp: the gSP.changed update is skipped on failure,
+  so a stale matrix is no longer marked as freshly loaded, and the bad
+  address is logged.
+- F5Indi_Naboo.cpp: logs on failure but still calls F5INDI_LoadSTMatrix,
+  which reads DMEM and does not depend on mtx_vtx_gen.
+---
+ src/Neon/RSP_LoadMatrixNeon.cpp | 46 +++++++++++++++++++++++----------
+ src/RSP.h                       |  4 ++-
+ src/RSP_LoadMatrix.cpp          | 39 +++++++++++++++++++++-------
+ src/RSP_LoadMatrixX86.cpp       | 13 +++++++++-
+ src/gSP.cpp                     | 12 +++------
+ src/uCodes/F5Indi_Naboo.cpp     |  5 +++-
+ src/uCodes/ZSort.cpp            | 18 ++++++++-----
+ src/uCodes/ZSortBOSS.cpp        | 18 ++++++++-----
+ 8 files changed, 107 insertions(+), 48 deletions(-)
+
+diff --git a/src/Neon/RSP_LoadMatrixNeon.cpp b/src/Neon/RSP_LoadMatrixNeon.cpp
+index 167e39a4e..85fd0d65e 100644
+--- a/src/Neon/RSP_LoadMatrixNeon.cpp
++++ b/src/Neon/RSP_LoadMatrixNeon.cpp
+@@ -1,34 +1,50 @@
++#include <string.h>
+ #include "RSP.h"
+ #include "N64.h"
+ #include "arm_neon.h"
+ #include "GBI.h"
+ 
+-void RSP_LoadMatrix( f32 mtx[4][4], u32 address )
++struct _N64Matrix
+ {
++    s16 integer[4][4];
++    u16 fraction[4][4];
++};
++
++// 16 s16 integer parts followed by 16 u16 fraction parts, no padding.
++static_assert(sizeof(_N64Matrix) == 64, "unexpected _N64Matrix layout");
++
++bool RSP_LoadMatrix( f32 mtx[4][4], u32 address )
++{
++    // Written to avoid overflowing the addition; address comes from a display
++    // list and is not trustworthy.
++    if (address > RDRAMSize || RDRAMSize - address < sizeof(_N64Matrix))
++        return false;
++
+     f32 recip = FIXED2FLOATRECIP16;
+ 
+-    struct _N64Matrix
+-    {
+-        s16 integer[4][4];
+-        u16 fraction[4][4];
+-    } *n64Mat = (struct _N64Matrix *)&RDRAM[address];
++    // Copy into a local rather than overlaying the struct on RDRAM. Casting
++    // u8* to a struct pointer violates strict aliasing, and vld1 on such a
++    // pointer would also assume an alignment that an arbitrary display list
++    // address does not guarantee. The local is naturally aligned.
++    struct _N64Matrix n64Mat;
++    memcpy(&n64Mat, RDRAM + address, sizeof(n64Mat));
+ 
+     // Load recip
+     float32_t _recip = recip;
+ 
+     // Load integer
+     int16x4x4_t _integer_s16;
+-    _integer_s16.val[0] = vld1_s16(n64Mat->integer[0]);
+-    _integer_s16.val[1] = vld1_s16(n64Mat->integer[1]);
+-    _integer_s16.val[2] = vld1_s16(n64Mat->integer[2]);
+-    _integer_s16.val[3] = vld1_s16(n64Mat->integer[3]);
++    _integer_s16.val[0] = vld1_s16(n64Mat.integer[0]);
++    _integer_s16.val[1] = vld1_s16(n64Mat.integer[1]);
++    _integer_s16.val[2] = vld1_s16(n64Mat.integer[2]);
++    _integer_s16.val[3] = vld1_s16(n64Mat.integer[3]);
+ 
+     // Load fraction
+     uint16x4x4_t _fraction_u16;
+-    _fraction_u16.val[0] = vld1_u16(n64Mat->fraction[0]);
+-    _fraction_u16.val[1] = vld1_u16(n64Mat->fraction[1]);
+-    _fraction_u16.val[2] = vld1_u16(n64Mat->fraction[2]);
+-    _fraction_u16.val[3] = vld1_u16(n64Mat->fraction[3]);
++    _fraction_u16.val[0] = vld1_u16(n64Mat.fraction[0]);
++    _fraction_u16.val[1] = vld1_u16(n64Mat.fraction[1]);
++    _fraction_u16.val[2] = vld1_u16(n64Mat.fraction[2]);
++    _fraction_u16.val[3] = vld1_u16(n64Mat.fraction[3]);
+ 
+     // Reverse 16bit values --> j^1
+     _integer_s16.val[0] = vrev32_s16 (_integer_s16.val[0]);                 // 0 1 2 3 --> 1 0 3 2
+@@ -75,5 +91,7 @@ void RSP_LoadMatrix( f32 mtx[4][4], u32 address )
+     vst1q_f32(mtx[1], _integer_f32.val[1]);
+     vst1q_f32(mtx[2], _integer_f32.val[2]);
+     vst1q_f32(mtx[3], _integer_f32.val[3]);
++
++    return true;
+ }
+ 
+diff --git a/src/RSP.h b/src/RSP.h
+index d9c580103..bf3ba27e8 100644
+--- a/src/RSP.h
++++ b/src/RSP.h
+@@ -26,7 +26,9 @@ extern u32 rectDepthBufferCopyFrame;
+ 
+ void RSP_Init();
+ void RSP_ProcessDList();
+-void RSP_LoadMatrix( f32 mtx[4][4], u32 address );
++// Loads a 64 byte N64 matrix from RDRAM. Returns false and leaves mtx
++// untouched if address does not hold a whole matrix within RDRAM.
++bool RSP_LoadMatrix( f32 mtx[4][4], u32 address );
+ void RSP_CheckDLCounter();
+ 
+ #endif
+diff --git a/src/RSP_LoadMatrix.cpp b/src/RSP_LoadMatrix.cpp
+index 90189c02d..3463bdc1e 100644
+--- a/src/RSP_LoadMatrix.cpp
++++ b/src/RSP_LoadMatrix.cpp
+@@ -1,15 +1,34 @@
++#include <string.h>
+ #include "RSP.h"
+ #include "3DMath.h"
+ 
+-void RSP_LoadMatrix( f32 mtx[4][4], u32 address )
++// An N64 matrix is 16 s16 integer parts followed by 16 u16 fraction parts.
++static const u32 N64_MATRIX_SIZE = 64;
++static const u32 N64_MATRIX_FRACTION_OFFSET = 32;
++
++bool RSP_LoadMatrix( f32 mtx[4][4], u32 address )
+ {
+-    struct _N64Matrix
+-    {
+-        s16 integer[4][4];
+-        u16 fraction[4][4];
+-    } *n64Mat = (struct _N64Matrix *)&RDRAM[address];
+-
+-    for (u32 i = 0; i < 4; i++)
+-        for (u32 j = 0; j < 4; j++)
+-			mtx[i][j] = GetFloatMatrixElement(n64Mat->integer[i][j ^ 1], n64Mat->fraction[i][j ^ 1]);
++	// Written to avoid overflowing the addition; address comes from a display
++	// list and is not trustworthy.
++	if (address > RDRAMSize || RDRAMSize - address < N64_MATRIX_SIZE)
++		return false;
++
++	// Read each element with memcpy instead of overlaying a struct on RDRAM.
++	// Casting u8* to a struct pointer violates strict aliasing, and it assumes
++	// an alignment that an arbitrary display list address does not guarantee.
++	// A 2-byte memcpy compiles to a single load.
++	const u8* src = RDRAM + address;
++	for (u32 i = 0; i < 4; i++) {
++		for (u32 j = 0; j < 4; j++) {
++			// Halfwords are swapped within each 32-bit word of RDRAM, hence j ^ 1.
++			const u32 element = (i * 4 + (j ^ 1)) * 2;
++			s16 integer;
++			u16 fraction;
++			memcpy(&integer, src + element, sizeof(integer));
++			memcpy(&fraction, src + N64_MATRIX_FRACTION_OFFSET + element, sizeof(fraction));
++			mtx[i][j] = GetFloatMatrixElement(integer, fraction);
++		}
++	}
++
++	return true;
+ }
+diff --git a/src/RSP_LoadMatrixX86.cpp b/src/RSP_LoadMatrixX86.cpp
+index 2ee25ec76..d0a8a5653 100644
+--- a/src/RSP_LoadMatrixX86.cpp
++++ b/src/RSP_LoadMatrixX86.cpp
+@@ -2,8 +2,17 @@
+ #include "RSP.h"
+ #include "GBI.h"
+ 
+-void RSP_LoadMatrix( f32 mtx[4][4], u32 address )
++// An N64 matrix is 16 s16 integer parts followed by 16 u16 fraction parts.
++static const u32 N64_MATRIX_SIZE = 64;
++
++bool RSP_LoadMatrix( f32 mtx[4][4], u32 address )
+ {
++    // The loop below reads 64 bytes starting at address with no further
++    // checking. Written to avoid overflowing the addition; address comes from
++    // a display list and is not trustworthy.
++    if (address > RDRAMSize || RDRAMSize - address < N64_MATRIX_SIZE)
++        return false;
++
+     f32 recip = FIXED2FLOATRECIP16;
+ #if defined (WIN32_ASM)
+     __asm {
+@@ -93,4 +102,6 @@ void RSP_LoadMatrix( f32 mtx[4][4], u32 address )
+     : "f"(recip), "S"((intptr_t)RDRAM+address), "D"(mtx), "c"(4)
+     : "memory" );
+ #endif // WIN32_ASM
++
++    return true;
+ }
+diff --git a/src/gSP.cpp b/src/gSP.cpp
+index 8ed1fbbd6..be0b1a101 100644
+--- a/src/gSP.cpp
++++ b/src/gSP.cpp
+@@ -166,7 +166,7 @@ void gSPMatrix( u32 matrix, u8 param )
+ 	f32 mtx[4][4];
+ 	u32 address = RSP_SegmentToPhysical( matrix );
+ 
+-	if (address + 64 > RDRAMSize) {
++	if (!RSP_LoadMatrix( mtx, address )) {
+ 		DebugMsg(DEBUG_NORMAL | DEBUG_ERROR, "// Attempting to load matrix from invalid address\n");
+ 		DebugMsg(DEBUG_NORMAL, "gSPMatrix( 0x%08X, %s | %s | %s );\n",
+ 			matrix,
+@@ -176,8 +176,6 @@ void gSPMatrix( u32 matrix, u8 param )
+ 		return;
+ 	}
+ 
+-	RSP_LoadMatrix( mtx, address );
+-
+ 	if (param & G_MTX_PROJECTION) {
+ 		if (param & G_MTX_LOAD)
+ 			CopyMatrix( gSP.matrix.projection, mtx );
+@@ -221,15 +219,13 @@ void gSPDMAMatrix( u32 matrix, u8 index, u8 multiply )
+ 	f32 mtx[4][4];
+ 	u32 address = gSP.DMAOffsets.mtx + RSP_SegmentToPhysical( matrix );
+ 
+-	if (address + 64 > RDRAMSize) {
++	if (!RSP_LoadMatrix(mtx, address)) {
+ 		DebugMsg(DEBUG_NORMAL | DEBUG_ERROR, "// Attempting to load matrix from invalid address\n");
+ 		DebugMsg(DEBUG_NORMAL, "gSPDMAMatrix( 0x%08X, %i, %s );\n",
+ 			matrix, index, multiply ? "TRUE" : "FALSE");
+ 		return;
+ 	}
+ 
+-	RSP_LoadMatrix(mtx, address);
+-
+ 	gSP.matrix.modelViewi = index;
+ 
+ 	if (multiply)
+@@ -303,14 +299,12 @@ void gSPForceMatrix( u32 mptr )
+ {
+ 	u32 address = RSP_SegmentToPhysical( mptr );
+ 
+-	if (address + 64 > RDRAMSize) {
++	if (!RSP_LoadMatrix(gSP.matrix.combined, address)) {
+ 		DebugMsg(DEBUG_NORMAL | DEBUG_ERROR, "// Attempting to load from invalid address");
+ 		DebugMsg(DEBUG_NORMAL, "gSPForceMatrix( 0x%08X );\n", mptr);
+ 		return;
+ 	}
+ 
+-	RSP_LoadMatrix(gSP.matrix.combined, address);
+-
+ 	gSP.changed &= ~CHANGED_MATRIX;
+ 
+ 	DebugMsg(DEBUG_NORMAL, "gSPForceMatrix( 0x%08X );\n", mptr);
+diff --git a/src/uCodes/F5Indi_Naboo.cpp b/src/uCodes/F5Indi_Naboo.cpp
+index b661ea933..dd78bed59 100644
+--- a/src/uCodes/F5Indi_Naboo.cpp
++++ b/src/uCodes/F5Indi_Naboo.cpp
+@@ -543,7 +543,10 @@ void F5INDI_MoveMem(u32 _w0, u32 _w1)
+ 			gSPForceMatrix(_w1);
+ 			break;
+ 		case 0x010E403F:
+-			RSP_LoadMatrix(getIndiData().mtx_vtx_gen, _SHIFTR(_w1, 0, 24));
++			// F5INDI_LoadSTMatrix reads DMEM and does not depend on
++			// mtx_vtx_gen, so it still runs if the matrix load fails.
++			if (!RSP_LoadMatrix(getIndiData().mtx_vtx_gen, _SHIFTR(_w1, 0, 24)))
++				LOG(LOG_ERROR, "F5INDI: invalid vertex gen matrix address 0x%08x", _SHIFTR(_w1, 0, 24));
+ 			F5INDI_LoadSTMatrix();
+ 			break;
+ 		}
+diff --git a/src/uCodes/ZSort.cpp b/src/uCodes/ZSort.cpp
+index d7d667ca4..ed172a8f0 100644
+--- a/src/uCodes/ZSort.cpp
++++ b/src/uCodes/ZSort.cpp
+@@ -442,18 +442,24 @@ void ZSort_MoveMem( u32 _w0, u32 _w1 )
+ 	break;
+ 
+ 	case GZM_MMTX:  // model matrix
+-		RSP_LoadMatrix(gSP.matrix.modelView[gSP.matrix.modelViewi], addr);
+-		gSP.changed |= CHANGED_MATRIX;
++		if (RSP_LoadMatrix(gSP.matrix.modelView[gSP.matrix.modelViewi], addr))
++			gSP.changed |= CHANGED_MATRIX;
++		else
++			LOG(LOG_ERROR, "ZSort MoveMem: invalid model matrix address 0x%08x", addr);
+ 	break;
+ 
+ 	case GZM_PMTX:  // projection matrix
+-		RSP_LoadMatrix(gSP.matrix.projection, addr);
+-		gSP.changed |= CHANGED_MATRIX;
++		if (RSP_LoadMatrix(gSP.matrix.projection, addr))
++			gSP.changed |= CHANGED_MATRIX;
++		else
++			LOG(LOG_ERROR, "ZSort MoveMem: invalid projection matrix address 0x%08x", addr);
+ 	break;
+ 
+ 	case GZM_MPMTX:  // combined matrix
+-		RSP_LoadMatrix(gSP.matrix.combined, addr);
+-		gSP.changed &= ~CHANGED_MATRIX;
++		if (RSP_LoadMatrix(gSP.matrix.combined, addr))
++			gSP.changed &= ~CHANGED_MATRIX;
++		else
++			LOG(LOG_ERROR, "ZSort MoveMem: invalid combined matrix address 0x%08x", addr);
+ 	break;
+ 
+ 	case GZM_OTHERMODE:
+diff --git a/src/uCodes/ZSortBOSS.cpp b/src/uCodes/ZSortBOSS.cpp
+index 8b0d5611f..8f979de45 100644
+--- a/src/uCodes/ZSortBOSS.cpp
++++ b/src/uCodes/ZSortBOSS.cpp
+@@ -150,24 +150,30 @@ void ZSortBOSS_MoveMem( u32 _w0, u32 _w1 )
+ 	// model matrix
+ 	if((_w0 & 0xfff) == 0x830) {
+ 		assert(flag == 0);
+-		RSP_LoadMatrix(gSP.matrix.modelView[gSP.matrix.modelViewi], addr);
+-		gSP.changed |= CHANGED_MATRIX;
++		if (RSP_LoadMatrix(gSP.matrix.modelView[gSP.matrix.modelViewi], addr))
++			gSP.changed |= CHANGED_MATRIX;
++		else
++			LOG(LOG_ERROR, "ZSortBOSS MoveMem: invalid model matrix address 0x%08x", addr);
+ 		return;
+ 	}
+ 
+ 	// projection matrix
+ 	if((_w0 & 0xfff) == 0x870) {
+ 		assert(flag == 0);
+-		RSP_LoadMatrix(gSP.matrix.projection, addr);
+-		gSP.changed |= CHANGED_MATRIX;
++		if (RSP_LoadMatrix(gSP.matrix.projection, addr))
++			gSP.changed |= CHANGED_MATRIX;
++		else
++			LOG(LOG_ERROR, "ZSortBOSS MoveMem: invalid projection matrix address 0x%08x", addr);
+ 		return;
+ 	}
+ 
+ 	// combined matrix
+ 	if((_w0 & 0xfff) == 0x8b0) {
+ 		if(flag == 0) {
+-			RSP_LoadMatrix(gSP.matrix.combined, addr);
+-			gSP.changed &= ~CHANGED_MATRIX;
++			if (RSP_LoadMatrix(gSP.matrix.combined, addr))
++				gSP.changed &= ~CHANGED_MATRIX;
++			else
++				LOG(LOG_ERROR, "ZSortBOSS MoveMem: invalid combined matrix address 0x%08x", addr);
+ 		} else {
+ 			StoreMatrix(gSP.matrix.combined, addr);
+ 		}

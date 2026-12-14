@@ -12,15 +12,19 @@ class PWAIndependentTests(unittest.TestCase):
   cls.temporary=tempfile.TemporaryDirectory();cls.addClassCleanup(cls.temporary.cleanup);cls.base=Path(cls.temporary.name).resolve();pwa=TOOLS.parent
   cls.inventory=json.loads((pwa/'public-assets.json').read_text());cls.added={'mobile-session.js','mobile-emulator.js','runtime/mobile.js','runtime/mobile.wasm','libmobile-LICENSE.txt'}
   cls.original={n:(pwa/n).read_bytes() for n in cls.inventory if n not in cls.added};cls.original['index.html']=b'previous HTML';cls.original['service-worker.js']=b'previous worker'
-  major,minor,number=map(int,json.loads((pwa/'package.json').read_text())['version'].split('.'));cls.previous_version=f'{major}.{minor}.{number-1}' if number else (f'{major}.{minor-1}.0' if minor else f'{major-1}.0.0')
+  major,minor,number=map(int,json.loads((pwa/'package.json').read_text())['version'].split('.'));cls.development=major==999;cls.build_args={'development':True,'public_path':'/integral-emulator_pwa_dev/'} if cls.development else {};cls.previous_version=f'{major}.{minor}.{number-1}' if number else (f'{major}.{minor-1}.0' if minor else f'{major-1}.0.0')
   cls.previous={'pwa_version':cls.previous_version,'assets':{n:release.sha(b) for n,b in cls.original.items()}}
-  cls.previous_path=cls.base/'previous.json';cls.previous_path.write_text(json.dumps(cls.previous));cls.built=build_release.build(cls.base/'built',cls.previous_path)
+  cls.previous_path=cls.base/'previous.json';cls.previous_path.write_text(json.dumps(cls.previous));cls.built=build_release.build(cls.base/'built',cls.previous_path,**cls.build_args)
  @classmethod
  def tearDownClass(cls):pass
  def setUp(self):
-  self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup);self.root=Path(self.tmp.name).resolve();self.target=self.root/'public';self.target.mkdir();self.state=self.root/'state';self.state.mkdir();self.bundle=self.root/'bundle';shutil.copytree(self.base/'built/pwa-release',self.bundle)
+  self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup);self.root=Path(self.tmp.name).resolve();self.target=self.root/('integral-emulator_pwa_dev' if self.development else 'public');self.target.mkdir();self.state=self.root/('integral-pwa-dev' if self.development else 'state');self.state.mkdir();self.bundle=self.root/'bundle';shutil.copytree(self.base/'built/pwa-release',self.bundle)
   for n,b in self.original.items():p=self.target/n;p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(b)
   self.before=json.dumps(self.previous).encode();(self.state/'current.json').write_bytes(self.before);self.digest=self.built['manifest_sha256']
+ def test_development_cannot_publish_to_normal_target(self):
+  if not self.development:return
+  target=self.root/'integral_emulator_pwa';target.mkdir()
+  with self.assertRaisesRegex(ValueError,'only the development'):deploy.deploy(self.bundle,self.digest,target,self.state,True)
  def test_publish_without_server_access_and_keep_worker_last(self):
   writes=[];write=deploy.write_atomic
   def record(p,b):writes.append(p);write(p,b)
@@ -57,7 +61,7 @@ class PWAIndependentTests(unittest.TestCase):
   with zipfile.ZipFile(self.bundle/'source'/m['source_name']) as z:
    names=z.namelist();self.assertFalse(any(n.startswith(('src/','config/','deploy/','scripts/')) for n in names));self.assertNotIn('pyproject.toml',names);self.assertNotIn('install.sh',names)
    source=self.root/'source-tree';z.extractall(source)
-  result=subprocess.run([sys.executable,str(source/'PWAClient/tools/build_release.py'),'--previous',str(self.previous_path),'--output',str(self.root/'rebuilt')],capture_output=True,text=True)
+  result=subprocess.run([sys.executable,str(source/'PWAClient/tools/build_release.py'),'--previous',str(self.previous_path),'--output',str(self.root/'rebuilt'),*(['--development','--public-path','/integral-emulator_pwa_dev/'] if self.development else [])],capture_output=True,text=True)
   self.assertEqual(result.returncode,0,result.stderr)
   rebuilt=json.loads((self.root/'rebuilt/pwa-release/PWA_RELEASE.json').read_text());self.assertEqual(rebuilt['assets']['runtime/gb.wasm'],m['assets']['runtime/gb.wasm'])
  def test_no_server_coupling_in_release_contract(self):
@@ -69,11 +73,11 @@ class PWAIndependentTests(unittest.TestCase):
   self.assertFalse((self.state/'backups').exists())
  def test_asset_removal_still_requires_explicit_migration(self):
   previous={**self.previous,'assets':{**self.previous['assets'],'obsolete.js':release.sha(b'old')}};path=self.root/'removed.json';path.write_text(json.dumps(previous))
-  with self.assertRaisesRegex(ValueError,'asset removal'):build_release.build(self.root/'removed-build',path)
+  with self.assertRaisesRegex(ValueError,'asset removal'):build_release.build(self.root/'removed-build',path,**self.build_args)
  def prepared_retirement(self):
   previous={**self.previous,'assets':{**self.previous['assets'],'retired.js':release.sha(b'old experiment')}}
   path=self.root/'retirement-before.json';path.write_text(json.dumps(previous))
-  built=build_release.build(self.root/'retirement-build',path,remove_assets=['retired.js'])
+  built=build_release.build(self.root/'retirement-build',path,remove_assets=['retired.js'],**self.build_args)
   bundle=self.root/'retirement-build/pwa-release'
   (self.target/'retired.js').write_bytes(b'old experiment');(self.state/'current.json').write_text(json.dumps(previous))
   return bundle,built['manifest_sha256']

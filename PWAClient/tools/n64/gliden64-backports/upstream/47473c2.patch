@@ -1,0 +1,22 @@
+From 47473c2bffae8bc96621ce7880afaeaf4ef55db0 Mon Sep 17 00:00:00 2001
+From: Sergey Lipskiy <gonetz@ngs.ru>
+Date: Sun, 26 Jul 2026 22:06:21 +0700
+Subject: [PATCH] StrongCRC32: fix write to memory after end of heap buffer.
+
+---
+ src/GLideNHQ/TxUtil.cpp | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/src/GLideNHQ/TxUtil.cpp b/src/GLideNHQ/TxUtil.cpp
+index dd5c42bda..17f85c0b2 100644
+--- a/src/GLideNHQ/TxUtil.cpp
++++ b/src/GLideNHQ/TxUtil.cpp
+@@ -516,7 +516,7 @@ TxUtil::StrongCRC32(const uint8* src, int width, int height, int size, int rowSt
+ 	const uint32 bytesPerLine = width << size >> 1;
+ 
+ 	u64 crc = UINT64_MAX;
+-	std::vector<uint8> buf(static_cast<uint32>(height) * std::max(bytesPerLine, static_cast<uint32>(rowStride)));
++	std::vector<uint8> buf(static_cast<uint32>(height) * std::max(std::max(4U, bytesPerLine), static_cast<uint32>(rowStride)));
+ 	uint8* pData = buf.data();
+ 	try {
+ 		for (int y = 0; y < height; ++y) {

@@ -9,7 +9,7 @@ from release import sha,encoded,cache_id,verify
 from version import synchronize,validate_release_version
 
 PWA=Path(__file__).resolve().parents[1]
-def build(output,previous=None,origin='https://kanachan.mydns.jp',public_path='/integral_emulator_pwa/',api_base='/WAKABA/',gateway_path='/WAKABA/gb-room-relay',root=PWA,remove_assets=()):
+def build(output,previous=None,origin='https://kanachan.mydns.jp',public_path='/integral_emulator_pwa/',api_base='/WAKABA/',gateway_path='/WAKABA/gb-room-relay',root=PWA,remove_assets=(),development=False):
     synchronize(root,check=True)
     url=urlsplit(origin)
     if url.scheme not in ('https','http') or url.username or url.password or url.path or url.query or url.fragment or (url.scheme=='http' and url.hostname not in ('localhost','127.0.0.1','::1')):raise ValueError('invalid public origin')
@@ -18,7 +18,8 @@ def build(output,previous=None,origin='https://kanachan.mydns.jp',public_path='/
     if not public_path.endswith('/'):raise ValueError('public path must end in /')
     package=json.loads((root/'package.json').read_text());version=package['version']
     prior=json.loads(previous.read_text()) if previous else {};old_version=prior.get('pwa_version')
-    validate_release_version(version,old_version)
+    if development and (not version.startswith('999.') or public_path!='/integral-emulator_pwa_dev/'):raise ValueError('development channel requires version 999 and the development public path')
+    validate_release_version(version,old_version,development=development)
     removed=set(prior.get('assets',{}))-set(json.loads((root/'public-assets.json').read_text()))
     if set(remove_assets)!=removed:raise ValueError('asset removal requires explicit migration listing exactly the retired assets')
     output.mkdir(parents=True,exist_ok=False);stamp=datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')
@@ -34,7 +35,7 @@ def build(output,previous=None,origin='https://kanachan.mydns.jp',public_path='/
     for p in sorted(root.rglob('*')):
         if p.is_symlink():raise ValueError('PWA source symlink: '+str(p))
         if not p.is_file() or any(n in p.relative_to(root).parts for n in ('__pycache__','node_modules','.venv','dist')) or p.name=='.DS_Store' or p.name.startswith('._'):continue
-        if p.suffix.lower() in ('.gb','.gbc','.sav','.srm','.state','.z64','.n64','.v64','.env','.pem','.key','.pyc'):raise ValueError('private/ROM file: '+str(p))
+        if p.suffix.lower() in ('.gb','.gbc','.sav','.srm','.state','.n64repro','.z64','.n64','.v64','.env','.pem','.key','.pyc'):raise ValueError('private/ROM file: '+str(p))
         n='PWAClient/'+p.relative_to(root).as_posix();files[n]=p.read_bytes();modes[n]=0o755 if os.access(p,os.X_OK) else 0o644
     # Shared client/runtime C code is explicit. Python Server, config, installer,
     # Server release metadata and Server deployment scripts never enter this ZIP.
@@ -63,6 +64,7 @@ def build(output,previous=None,origin='https://kanachan.mydns.jp',public_path='/
         z.writestr('PWA_SOURCE.json',encoded(source_meta))
     payload={**{'site/'+n:files['PWAClient/'+n] for n in assets},'source/'+name:buffer.getvalue(),**{n:files['PWAClient/tools/'+n] for n in ('deploy.py','release.py')}}
     manifest={'schema':'integral-pwa-release-v2','pwa_version':version,'snapshot':stamp,'origin':origin,'public_path':public_path,'api_base':api_base,'gateway_path':gateway_path,'source_name':name,'source_url':source_url,'pwa_cache':cache,'previous_version':old_version,'previous_assets':prior.get('assets',{}),'assets':{n:sha(files['PWAClient/'+n]) for n in assets},'files':{n:sha(b) for n,b in sorted(payload.items())}}
+    if development:manifest['deployment_channel']='development'
     if removed:manifest['removed_assets']={n:prior['assets'][n] for n in sorted(removed)}
     raw=encoded(manifest);digest=sha(raw);payload['PWA_RELEASE.json']=raw
     bundle=output/'pwa-release';bundle.mkdir()
@@ -75,4 +77,4 @@ def build(output,previous=None,origin='https://kanachan.mydns.jp',public_path='/
     result={'archive':str(archive),'archive_sha256':sha(archive.read_bytes()),'manifest_sha256':digest,'pwa_version':version,'pwa_cache':cache,'snapshot':stamp,'assets':len(assets),'source_files':len(files)}
     (output/'build.json').write_bytes(encoded(result));return result
 if __name__=='__main__':
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--output',type=Path,required=True);p.add_argument('--previous',type=Path);p.add_argument('--origin',default='https://kanachan.mydns.jp');p.add_argument('--remove-asset',action='append',default=[]);a=p.parse_args();print(json.dumps(build(a.output,a.previous,a.origin,remove_assets=a.remove_asset),indent=2))
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--output',type=Path,required=True);p.add_argument('--previous',type=Path);p.add_argument('--origin',default='https://kanachan.mydns.jp');p.add_argument('--public-path',default='/integral_emulator_pwa/');p.add_argument('--development',action='store_true');p.add_argument('--remove-asset',action='append',default=[]);a=p.parse_args();print(json.dumps(build(a.output,a.previous,a.origin,public_path=a.public_path,remove_assets=a.remove_asset,development=a.development),indent=2))

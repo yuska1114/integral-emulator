@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later
- * PWA product ABI: native cartridge/Transfer Pak batteries, no debug observer.
+ * PWA product ABI: native cartridge/Transfer Pak batteries. Optional video
+ * counters are implemented separately in integral-video-probe.h.
  * Included by the pinned libretro.c. N64 native .sav bytes keep Mupen byte order.
  */
 #include <emscripten/emscripten.h>

@@ -1,0 +1,22 @@
+From 4d297aa15497f33a4a07c2b0058fce046716ced5 Mon Sep 17 00:00:00 2001
+From: Sergey Lipskiy <gonetz@ngs.ru>
+Date: Sun, 26 Jul 2026 22:41:03 +0700
+Subject: [PATCH] DepthBufferToRDRAM::init(): fix typo.
+
+---
+ src/BufferCopy/DepthBufferToRDRAM.cpp | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/src/BufferCopy/DepthBufferToRDRAM.cpp b/src/BufferCopy/DepthBufferToRDRAM.cpp
+index 8cf3913db..626490af1 100644
+--- a/src/BufferCopy/DepthBufferToRDRAM.cpp
++++ b/src/BufferCopy/DepthBufferToRDRAM.cpp
+@@ -65,7 +65,7 @@ void DepthBufferToRDRAM::init()
+ 
+ 	m_pDepthTexture = textureCache().addFrameBufferTexture(textureTarget::TEXTURE_2D);
+ 	m_pDepthTexture->format = G_IM_FMT_I;
+-	m_pColorTexture->size = 2;
++	m_pDepthTexture->size = 2;
+ 	m_pDepthTexture->clampS = 1;
+ 	m_pDepthTexture->clampT = 1;
+ 	m_pDepthTexture->frameBufferTexture = CachedTexture::fbOneSample;

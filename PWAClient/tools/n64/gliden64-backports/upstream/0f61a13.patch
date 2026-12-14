@@ -1,0 +1,86 @@
+From 0f61a134c208551b86f97277c4a69bee154dd163 Mon Sep 17 00:00:00 2001
+From: Sergey Lipskiy <gonetz@ngs.ru>
+Date: Sun, 26 Jul 2026 23:04:20 +0700
+Subject: [PATCH] RDRAMtoColorBuffer: check the malloc result and the 4bpp
+ pixel size
+
+init() allocated the staging buffer with malloc and never checked the
+result. Every use of m_pbuf in _copyFromRDRAM writes through it, as the
+destination of _copyBufferFromRdram and _copyPixelsFromRdram, as the
+target of the float conversion, and as updateParams.data, so a failed
+allocation is an immediate null dereference. init() returns void and
+cannot report the failure, so log there and guard at the only consumer.
+The guard sits after the Cleaner is constructed, like the existing
+'if (!bCopy) return;' below it, so the RAII reset still runs.
+
+addAddress computed pixelSize as (1 << m_size) >> 1, that is bytes per
+pixel, which is zero for G_IM_SIZ_4b because a 4bpp pixel is half a byte.
+_address % pixelSize then divides by zero.
+
+Guard only the modulo rather than returning early on pixelSize == 0,
+because the two are not equivalent: when _size is also zero the size
+comparison short circuits and the address is still pushed, and that path
+works today. Verified exhaustively over all four m_size values, _size 0
+to 8 and 4096 addresses: of 147456 combinations 114688 decide identically,
+32768 are exactly the cases where the old code evaluated _address % 0,
+and none differ outside that undefined region. The undefined set is
+precisely m_size == 0 with _size != 0.
+
+Skipping those addresses rather than pushing them is correct, since
+copyFromRDRAM rejects any buffer below G_IM_SIZ_16b and a 4bpp buffer's
+addresses could never be consumed.
+---
+ src/BufferCopy/RDRAMtoColorBuffer.cpp | 18 +++++++++++++++++-
+ 1 file changed, 17 insertions(+), 1 deletion(-)
+
+diff --git a/src/BufferCopy/RDRAMtoColorBuffer.cpp b/src/BufferCopy/RDRAMtoColorBuffer.cpp
+index bb4fe0ec6..5605112ea 100644
+--- a/src/BufferCopy/RDRAMtoColorBuffer.cpp
++++ b/src/BufferCopy/RDRAMtoColorBuffer.cpp
+@@ -5,6 +5,7 @@
+ #include <Combiner.h>
+ #include <Textures.h>
+ #include <Config.h>
++#include <Log.h>
+ #include <N64.h>
+ #include <VI.h>
+ 
+@@ -66,6 +67,9 @@ void RDRAMtoColorBuffer::init()
+ 	gfxContext.setTextureParameters(setParams);
+ 
+ 	m_pbuf = (u8*)malloc(m_pTexture->textureBytes);
++	if (m_pbuf == nullptr)
++		LOG(LOG_ERROR, "RDRAMtoColorBuffer::init: failed to allocate %u bytes; "
++			"copying from RDRAM will be disabled", m_pTexture->textureBytes);
+ }
+ 
+ void RDRAMtoColorBuffer::destroy()
+@@ -86,8 +90,13 @@ void RDRAMtoColorBuffer::addAddress(u32 _address, u32 _size)
+ 			return;
+ 	}
+ 
++	// pixelSize is bytes per pixel, and it is zero for a 4bpp buffer, where a
++	// pixel is half a byte. Only the modulo is undefined in that case; the
++	// size comparison before it still short circuits correctly. Such a buffer
++	// never reaches _copyFromRDRAM anyway, since copyFromRDRAM rejects
++	// anything below G_IM_SIZ_16b, so ignoring the write is the right answer.
+ 	const u32 pixelSize = 1 << m_pCurBuffer->m_size >> 1;
+-	if (_size != pixelSize && (_address%pixelSize) > 0)
++	if (_size != pixelSize && (pixelSize == 0 || (_address%pixelSize) > 0))
+ 		return;
+ 	m_vecAddress.push_back(_address);
+ 	gDP.colorImage.changed = TRUE;
+@@ -179,6 +188,13 @@ u32 RGBA32ToABGR32(u32 col, bool _fullAlpha)
+ void RDRAMtoColorBuffer::_copyFromRDRAM(u32 _height, bool _fullAlpha)
+ {
+ 	Cleaner cleaner(this);
++
++	// init() may have failed to allocate the staging buffer. Everything below
++	// writes through it, either directly or as the source of the texture
++	// upload, so there is nothing sensible to do without it.
++	if (m_pbuf == nullptr)
++		return;
++
+ 	const u32 address = m_pCurBuffer->m_startAddress;
+ 	const u32 width = m_pCurBuffer->m_width;
+ 	const u32 height = _height;

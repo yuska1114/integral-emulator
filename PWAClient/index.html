@@ -7,7 +7,7 @@
   <meta name="theme-color" content="#14181c">
   <meta name="integral-api-base" content="../">
   <meta name="integral-room-gateway" content="/gb-room-relay">
-  <meta name="integral-pwa-version" content="0.2.4">
+  <meta name="integral-pwa-version" content="999.0.0">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <title>INTEGRAL EMULATOR</title>
   <link rel="manifest" href="./manifest.json">
@@ -32,6 +32,7 @@
         <label class="remember-login"><input id="remember-login" type="checkbox">ログイン情報を保存する</label>
         <button type="submit" class="primary">&gt; LOGIN</button>
       </form>
+      <button id="login-n64-logs" type="button" class="quiet">N64 診断ログ</button>
       <button id="login-update-app" type="button" class="quiet">最新版に更新</button>
       <p class="help">iPhone / iPadは共有メニューからホーム画面に追加できます。</p>
     </section>
@@ -99,6 +100,7 @@
       <button data-screen="main" class="quiet">BACK</button>
     </section>
     <section id="settings-screen" class="screen" hidden>
+      <button id="settings-n64-logs">N64 診断ログ</button>
       <label>VOLUME<input id="volume" type="range" min="0" max="1" step="0.05" value="0.7"></label>
       <label>DISPLAY<select id="display-mode"><option value="pixelated">PIXEL</option><option value="auto">SMOOTH</option></select></label>
       <button id="edit-layout">GB BUTTON LAYOUT</button>
@@ -108,7 +110,7 @@
       <label>IR RELEASE DELAY<input id="ir-release-delay" type="number" inputmode="numeric" min="0" max="256" step="1" value="32"></label>
       <p class="help">0〜256 tick（8 MHz）、初期値32。SGB／IR設定は次回起動時に反映します。ROOMではHost側の設定を使用します。</p>
       <p class="help">標準マッピングの外部ゲームパッドに対応します。ゲーム画面でボタンを押して接続してください。</p>
-      <div class="settings-update-row"><button id="update-app">アプリを最新版に更新</button><span id="pwa-version" aria-label="PWAバージョン">0.2.4</span></div>
+      <div class="settings-update-row"><button id="update-app">アプリを最新版に更新</button><span id="pwa-version" aria-label="PWAバージョン">999.0.0</span></div>
       <button data-screen="main" class="quiet">BACK</button>
     </section>
     <section id="keys-screen" class="screen" hidden>
@@ -121,7 +123,7 @@
     <section id="game-screen" class="screen game-frame" hidden>
       <nav class="game-header" aria-label="ゲーム操作">
         <span>INTEGRAL EMULATOR</span>
-        <button id="open-game-menu" aria-label="ゲームメニュー" aria-controls="game-menu" aria-expanded="false">☰</button>
+        <button id="mark-n64-freeze" hidden aria-label="N64のフリーズを記録">記録</button><button id="open-game-menu" aria-label="ゲームメニュー" aria-controls="game-menu" aria-expanded="false">☰</button>
       </nav>
       <div class="game-display"><canvas id="display" width="160" height="144" aria-label="Game Boy画面"></canvas><button id="resume-display" class="resume-overlay" aria-label="ゲームを再開" hidden><span aria-hidden="true">▶</span><small>タップして再開</small></button></div>
       <div id="touch-controls" class="touch-controls" aria-label="タッチコントローラー">
@@ -154,8 +156,31 @@
       <button id="reset-game">RESET</button>
       <button id="save-game">SYNC SAV</button>
       <button id="stop-game">EXIT</button>
+      <div id="n64-log-actions" hidden>
+        <button id="save-n64-log">診断ログを保存</button>
+        <button id="download-n64-log">診断ログをダウンロード</button>
+        <button id="game-n64-logs">保存した診断ログ</button>
+        <small id="n64-log-live-status" role="status"></small>
+      </div>
       <div id="game-recovery"></div>
       <small id="connection"></small>
+    </dialog>
+    <dialog id="n64-log-dialog" aria-labelledby="n64-log-title">
+      <div class="game-menu-header"><h2 id="n64-log-title">N64 診断ログ</h2><button id="n64-log-close" aria-label="ログ画面を閉じる">×</button></div>
+      <label class="remember-login"><input id="n64-log-enabled" type="checkbox" checked>端末内にログを記録する（次回起動・RESETから）</label>
+      <label class="remember-login"><input id="n64-checkpoint-enabled" type="checkbox">60fごとにステート記録（直近10回・次回起動・RESETから）</label>
+      <small>ステートはゲームメモリ・SAV内容を含みます。端末内に保存し、自動送信はしません。</small>
+      <p class="help">フリーズしたらゲーム画面上の「記録」を押してください。ステート記録中は履歴を固定します。描画設定は変えません。</p>
+      <label>保存した試行<select id="n64-log-list"></select></label>
+      <p id="n64-log-details" class="help"></p>
+      <button id="n64-log-refresh">一覧を更新</button>
+      <button id="n64-log-download">選択したログをダウンロード</button>
+      <label>再現用ステート<select id="n64-checkpoint-list"></select></label>
+      <button id="n64-checkpoint-download" disabled>選択したステートの再現データをDL</button>
+      <a id="n64-checkpoint-file" hidden>再現データをダウンロード</a>
+      <a id="n64-log-file" hidden>JSONをダウンロード</a>
+      <button id="n64-log-delete" class="quiet">選択したログを削除</button>
+      <p id="n64-log-status" role="status" aria-live="polite"></p>
     </dialog>
     <dialog id="layout-editor" aria-labelledby="layout-title">
       <h2 id="layout-title">配置編集</h2>

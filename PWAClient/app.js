@@ -11,6 +11,7 @@ import {ButtonLayout, normalizeLayout} from "./layout.js";
 import {mountRoomUI} from "./room-ui.js";
 import {N64Emulator} from "./n64-emulator.js";
 import {N64Controller} from "./n64-controller.js";
+import {mountN64LogUI} from "./n64-log-ui.js";
 
 const $ = selector => document.querySelector(selector);
 const pwaVersion = document.querySelector('meta[name="integral-pwa-version"]').content;
@@ -38,6 +39,8 @@ let emulator = gbEmulator;
 const n64Emulator = new N64Emulator($("#game-screen .game-display"), error=>perform(()=>{throw error;}));
 const n64Controller = new N64Controller($("#n64-controls"),(player,id,value)=>n64Emulator.input(player,id,value));
 n64Emulator.clock = () => server.clock.nowUS();
+const n64LogUI=mountN64LogUI(n64Emulator);
+n64Emulator.runtimeBuild=fetch(new URL('./runtime/n64/provenance.json',import.meta.url)).then(r=>{if(!r.ok)throw new Error('Runtime provenance unavailable');return r.json();}).then(p=>({abi:p.abi,files:p.files,settings:p.settings,diagnostics:p.diagnostics||null,gliden64_backports:p.gliden64_backports||null,sources:Object.fromEntries(Object.entries(p.sources||{}).map(([k,v])=>[k,v.commit])),pwaVersion})).catch(error=>({unavailable:error.message}));
 function clearControls(){controller.clear();n64Controller.clear();}
 const mobileEmulator = new MobileEmulator($("#display"), () => controller.mask(), error => perform(() => {throw error;}));
 for (const core of [gbEmulator,mobileEmulator]) {
@@ -123,6 +126,7 @@ function show(name) {
   screen = name;
   const n64=name==="game"&&run?.kind==="n64";
   $("#game-screen").classList.toggle("n64-game",n64);
+  $("#mark-n64-freeze").hidden=!n64;$("#n64-log-actions").hidden=!n64;
   $("#display").hidden=n64;$("#touch-controls").hidden=n64;$("#n64-controls").hidden=!n64;
   const playing=["game","room-game"].includes(name);
   document.documentElement.classList.toggle("playing", playing);
@@ -148,7 +152,7 @@ function openGameMenu(resumeOnClose = emulator.running) {
   if (!run) return;
   if (!$("#game-menu").open) resumeAfterMenu = resumeOnClose;
   if (!resumeOnClose) resumeAfterMenu = false;
-  emulator.pause();
+  emulator.pause("game-menu");
   clearControls();
   $("#pause").textContent = "RESUME";
   $("#open-game-menu").setAttribute("aria-expanded", "true");
@@ -434,7 +438,7 @@ async function startN64(){
   try{
     const saves=await Promise.all(selected.map(slot=>server.downloadSave(slot.save_id))),mempak=await storage.get("settings",n64MempakKey(cart));let index=1;
     const attachments=transfer.map(slot=>{if(!slot)return null;const current=index++;return {rom:roms[current].data,save:saves[current].data};});
-    emulator=n64Emulator;emulator.setDisplay(settings.display);await emulator.load(roms[0].data,saves[0].data,attachments,mempak?.data);
+    emulator=n64Emulator;emulator.logContext={version:pwaVersion,cartridge:{...cart,size:roms[0].data.length},transfer:transfer.map(slot=>slot?{...slot,size:roms[selected.indexOf(slot)]?.data.length}:null)};emulator.setDisplay(settings.display);await emulator.load(roms[0].data,saves[0].data,attachments,mempak?.data);
     records=await journal.beginMany(selected.map((slot,index)=>({slot,...saves[index]})),lock,{executionMode:"N64_RUNTIME_CLIENT"});
     run={kind:"n64",slot:cart,slots:selected,record:records[0],records,lastUpload:performance.now()};
     clearControls();controller.setTwoSlot(false);gameHasError=false;message("");show("game");updatePlayerPresentation();
@@ -777,7 +781,7 @@ $("#start-game").onclick = () => {
 $("#resume-display").onclick = requestResume;
 $("#pause").onclick = () => {
   if (emulator.running) {
-    emulator.pause(); clearControls(); $("#pause").textContent = "RESUME";
+    emulator.pause("pause-button"); clearControls(); $("#pause").textContent = "RESUME";
     perform(() => checkpoint(true));
   } else requestResume();
 };
@@ -936,7 +940,7 @@ for (const name of ["gesturestart", "gesturechange", "gestureend", "touchstart",
     if (!playing && !editing) return;
     if (name.startsWith("gesture") || event.touches?.length > 1 ||
         (playing && event.target.closest?.(".touch-controls, .dpad")) ||
-        (name === "touchmove" && playing && !event.target.closest?.("#game-menu, #room-game-menu"))) event.preventDefault();
+        (name === "touchmove" && playing && !event.target.closest?.("#game-menu, #room-game-menu, #n64-log-dialog"))) event.preventDefault();
   }, {passive: false});
 }
 function updateViewport() {
@@ -955,14 +959,14 @@ window.visualViewport?.addEventListener("scroll", updateViewport);
 updateViewport();
 document.addEventListener("visibilitychange", () => {
   if (document.hidden && run) {
-    emulator.pause(); clearControls(); $("#pause").textContent = "RESUME";
+    emulator.pause("visibility-hidden"); clearControls(); $("#pause").textContent = "RESUME";
     resumeAfterMenu = false;
     perform(() => checkpoint(true));
   }
   updateResumeOverlay();
 });
 window.addEventListener("pagehide", () => {
-  if (run) { emulator.pause(); perform(() => checkpoint(false)); }
+  if (run) { emulator.pause("pagehide"); perform(() => checkpoint(false)); }
 });
 window.addEventListener("beforeunload", event => {
   if (run) { event.preventDefault(); event.returnValue = ""; }
@@ -970,7 +974,7 @@ window.addEventListener("beforeunload", event => {
 function connectionStatus() { $("#connection").textContent = navigator.onLine ? "ONLINE" : "OFFLINE"; }
 window.addEventListener("offline", () => {
   connectionStatus();
-  if (run) { emulator.pause(); $("#pause").textContent = "RESUME"; perform(() => checkpoint(false)); }
+  if (run) { emulator.pause("offline"); $("#pause").textContent = "RESUME"; perform(() => checkpoint(false)); }
   message("通信が切断されました。SAVを端末内に保持します。", true);
 });
 window.addEventListener("online", () => { connectionStatus(); if (!run && user) perform(recoverPending); });
