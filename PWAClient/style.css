@@ -34,6 +34,8 @@ label { display: block; margin: 0 0 22px; font-size: 13px; }
 input:not([type=range]):not([type=checkbox]), select { width: 100%; margin-top: 9px; padding: 12px; min-height: 48px; border: 1px solid #3e4b49; border-radius: 4px; color: #e5ece6; background: #0f1418; }
 input[type=range] { display: block; width: 100%; margin-top: 16px; accent-color: var(--green); }
 .help { font: 13px/1.7 system-ui, sans-serif; color: #899b94; }
+.settings-button-row { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:6px 0; }
+.settings-button-row button { min-width:0;padding:12px 8px;text-align:center;font-size:clamp(11px,2.6vw,16px); }
 .settings-update-row { display: flex; align-items: center; gap: 12px; margin: 14px 0; }
 .settings-update-row button { flex: 1; min-width: 0; font-size: 14px; }
 #login-update-app { min-height: 44px; padding: 8px 10px; font-size: 13px; }
@@ -178,7 +180,8 @@ html.editing-layout *, #layout-editor * { -webkit-user-select: none; user-select
 .n64-controls .dpad button::after { font-size:15px; }
 .n64-controls .dpad button.held { background:#28775a; }
 .n64-controls .n64-cbuttons { --pad-color:#e6ba36; }
-.n64-controls .n64-cbuttons button { color:#43350c; }
+.n64-controls .n64-cbuttons::before { display:none; }
+.n64-controls .n64-cbuttons button { color:#43350c;border-radius:50%; }
 .n64-controls .n64-cbuttons button.held { background:#bb8615; }
 .n64-controls .n64-shoulders button { border-radius:99px; }
 .n64-ab [data-n64-button="A"] { background:#2d76aa; }

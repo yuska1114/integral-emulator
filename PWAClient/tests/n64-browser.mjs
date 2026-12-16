@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import {verifyCPUReset} from './n64-cpu-browser.mjs';
+import {verifyN64GameHealth} from './n64-recovery-health-browser.mjs';
 import {verifyN64Recovery} from './n64-recovery-browser.mjs';
 import {verifyClockRecovery} from './clock-browser.mjs';
 import fs from 'node:fs';import assert from 'node:assert/strict';import {pathToFileURL} from 'node:url';
@@ -18,14 +20,16 @@ try{
  for(let id=1;id<=4;id++){
   await page.locator('#n64-screen details').evaluate(node=>node.open=true);await page.locator('#n64-tp'+id).selectOption(String(id+1));await page.locator('#attach-n64-tp'+id).click();await page.locator('#rom-file').setInputFiles(c.output+'/tp'+id+'.gb');await page.evaluate(()=>__n64Test().operations);
  }
- if(c.recordingOnly||c.memoryProfile||c.recoveryProbe){
+ if(c.recordingOnly||c.memoryProfile||c.cpuBackend||c.recoveryProbe||c.recoveryHealth){
   await page.locator('#n64-prelaunch-logs').click();
   if(c.memoryProfile)await page.locator('#n64-memory-profile').selectOption(c.memoryProfile);
+  assert.equal(await page.locator('#n64-cpu-backend').inputValue(),'cached_interpreter');
+  if(c.cpuBackend)await page.locator('#n64-cpu-backend').selectOption(c.cpuBackend);
   await page.locator('#n64-log-enabled').setChecked(!c.logOff);
   await page.locator('#n64-checkpoint-enabled').setChecked(!!c.checkpointProbe);
   assert.equal(await page.locator('#n64-log-enabled').isChecked(),!c.logOff);
   assert.equal(await page.locator('#n64-checkpoint-enabled').isChecked(),!!c.checkpointProbe);
-  if(c.recoveryProbe){assert.equal(await page.locator('#n64-rollback-enabled').isChecked(),false);await page.locator('#n64-checkpoint-enabled').uncheck();await page.locator('#n64-rollback-enabled').check();assert.equal(await page.locator('#n64-checkpoint-enabled').isChecked(),true);assert.equal(await page.locator('#n64-checkpoint-enabled').isDisabled(),true);}
+  if(c.recoveryProbe||c.recoveryHealth){assert.equal(await page.locator('#n64-rollback-enabled').isChecked(),false);await page.locator('#n64-checkpoint-enabled').uncheck();await page.locator('#n64-rollback-enabled').check();assert.equal(await page.locator('#n64-checkpoint-enabled').isChecked(),true);assert.equal(await page.locator('#n64-checkpoint-enabled').isDisabled(),true);}
   await page.locator('#n64-log-close').click();
  }
  if(c.checkpointProbe)await page.evaluate(()=>__n64Test().n64Emulator.checkpointsEnabled=true);
@@ -40,8 +44,9 @@ try{
  await page.locator('#game-screen').waitFor({state:'visible',timeout:60000});
  await page.waitForFunction(()=>__n64Test().emulator.running&&__n64Test().emulator.status().frames>10,null,{timeout:45000});
  result.boot=await page.evaluate(()=>__n64Test().emulator.status());
+ const expectedCPU=c.cpuBackend||'cached_interpreter';assert.equal(result.boot.cpuBackend,expectedCPU);assert.equal(result.boot.effectiveCoreOptions['mupen64plus-cpucore'],expectedCPU);
  const expectedMemory=c.memoryProfile||'A';assert.equal(result.boot.memoryProfile.id,expectedMemory);assert.equal(result.boot.initialMemoryBytes,(expectedMemory==='E'||expectedMemory==='F'||expectedMemory.startsWith('E-AS')?768:512)*1048576);if(result.boot.memoryProfile.allowMemoryGrowth)assert.ok(result.boot.memoryBytes>=result.boot.initialMemoryBytes);else assert.equal(result.boot.memoryBytes,result.boot.initialMemoryBytes);
- if(c.recoveryProbe){result.recovery=await verifyN64Recovery({page,uploads,output:c.output,logOff:c.logOff});assert.deepEqual(errors,[]);result.success=true;}else if(c.recordingOnly){
+ if(c.recoveryHealth){result.health=await verifyN64GameHealth({page,uploads,output:c.output,logOff:c.logOff});assert.deepEqual(errors,[]);result.success=true;}else if(c.recoveryProbe){result.recovery=await verifyN64Recovery({page,uploads,output:c.output,logOff:c.logOff});assert.deepEqual(errors,[]);result.success=true;}else if(c.recordingOnly){
   const expectedEnabled=!c.logOff||!!c.checkpointProbe;
   result.recording=await page.evaluate(()=>{const e=__n64Test().emulator;return {log:!!e.log,checkpoints:!!e.checkpoints,session:e.lastSessionID,video:e.api.diagnostics().video,cpu:e.api.diagnostics().cpu};});
   assert.equal(result.recording.log,!c.logOff);assert.equal(result.recording.checkpoints,!!c.checkpointProbe);
@@ -75,15 +80,15 @@ try{
      e.pause('retry-test');e.checkpoints.freeze('retry-test');await e.checkpoints.flush();
      const latest=(await store.list(e.lastSessionID))[0],entry=await store.read(e.lastSessionID,latest.frame),raw=await inflateState(new Blob([entry.files['state.gz']]));store.db.close();
      const marker=raw.findIndex((_,i)=>raw[i]===49&&raw[i+1]===66&&raw[i+2]===65&&raw[i+3]===76);if(marker<0)throw Error('guest marker missing');
-     window.retryCheck={checkpoint:latest.frame,expected:Array.from(raw.subarray(marker,marker+8)),marker,log:e.log,worker:e.log?.worker,session:e.lastSessionID,iframe:e.canvas,lock:__n64Test().run.record.lock.game_session_id,profile:e.activeMemoryProfile};
+     window.retryCheck={checkpoint:latest.frame,expected:Array.from(raw.subarray(marker,marker+8)),marker,log:e.log,worker:e.log?.worker,session:e.lastSessionID,iframe:e.canvas,lock:__n64Test().run.record.lock.game_session_id,profile:e.activeMemoryProfile,cpu:e.activeCPUBackend};
      const resume=e.resume;e.resume=function(){retryCheck.actual=Array.from(this.api.exportState().subarray(marker,marker+8));this.resume=resume;return resume.call(this);};
      // A trapped old runtime must not be asked for a battery save during recovery.
      e.api.save=()=>{throw Error('old damaged instance save must not be read');};
-     e.memoryProfile='A';
+     e.memoryProfile='A';e.cpuBackend=e.activeCPUBackend==='pure_interpreter'?'cached_interpreter':'pure_interpreter';
     });
     await page.locator('#restart-n64-checkpoint').click();await page.evaluate(()=>__n64Test().operations);
-    const recovered=await page.evaluate(async()=>{const e=__n64Test().emulator,c=retryCheck;return {actual:c.actual,expected:c.expected,session:e.lastSessionID,sameLog:e.log===c.log,sameWorker:e.log?.worker===c.worker,newInstance:e.canvas!==c.iframe,running:e.running,generation:e.checkpoints.generation,profile:e.activeMemoryProfile,expectedProfile:c.profile,sameLock:__n64Test().run.record.lock.game_session_id===c.lock};});
-    assert.deepEqual(recovered.actual,recovered.expected,'guest RAM must rewind exactly');assert.equal(recovered.session,result.recording.session);assert.equal(recovered.sameLog,true);assert.equal(recovered.sameWorker,true);assert.equal(recovered.newInstance,true);assert.equal(recovered.running,true);assert.equal(recovered.sameLock,true);assert.equal(recovered.profile,recovered.expectedProfile);assert.equal(recovered.generation,retry);result.retries.push(recovered);
+    const recovered=await page.evaluate(async()=>{const e=__n64Test().emulator,c=retryCheck;return {actual:c.actual,expected:c.expected,session:e.lastSessionID,sameLog:e.log===c.log,sameWorker:e.log?.worker===c.worker,newInstance:e.canvas!==c.iframe,running:e.running,generation:e.checkpoints.generation,profile:e.activeMemoryProfile,expectedProfile:c.profile,cpu:e.activeCPUBackend,expectedCPU:c.cpu,effectiveCPU:e.status().effectiveCoreOptions['mupen64plus-cpucore'],sameLock:__n64Test().run.record.lock.game_session_id===c.lock};});
+    assert.deepEqual(recovered.actual,recovered.expected,'guest RAM must rewind exactly');assert.equal(recovered.session,result.recording.session);assert.equal(recovered.sameLog,true);assert.equal(recovered.sameWorker,true);assert.equal(recovered.newInstance,true);assert.equal(recovered.running,true);assert.equal(recovered.sameLock,true);assert.equal(recovered.profile,recovered.expectedProfile);assert.equal(recovered.cpu,recovered.expectedCPU);assert.equal(recovered.effectiveCPU,recovered.expectedCPU);assert.equal(recovered.generation,retry);result.retries.push(recovered);
     let savedGeneration=-1;
     for(let poll=0;poll<300;poll++){
      savedGeneration=await page.evaluate(async()=>{const e=__n64Test().emulator,{CheckpointStore}=await import('./n64-checkpoint-store.js'),store=new CheckpointStore();try{return (await store.list(e.lastSessionID))[0]?.metadata.generation??-1;}finally{store.db?.close();}});
@@ -94,7 +99,7 @@ try{
     await page.locator('#open-game-menu').click();await page.evaluate(()=>__n64Test().operations);
     result.retries.at(-1).afterMenu=await page.evaluate(async()=>{const {CheckpointStore}=await import('./n64-checkpoint-store.js');return new CheckpointStore().list(__n64Test().emulator.lastSessionID);});
    }
-   await page.evaluate(async()=>{const e=__n64Test().emulator;e.memoryProfile=e.activeMemoryProfile;await e.log?.flush();});
+   await page.evaluate(async()=>{const e=__n64Test().emulator;e.memoryProfile=e.activeMemoryProfile;e.cpuBackend=e.activeCPUBackend;await e.log?.flush();});
    await page.locator('#game-n64-logs').click();
    await page.locator('#n64-log-list').selectOption(result.recording.session);
    await page.waitForFunction(()=>document.querySelector('#n64-checkpoint-list').options[0]?.textContent.includes('再走2'));
@@ -107,12 +112,12 @@ try{
   await page.locator('#stop-game').click();await page.locator('#n64-screen').waitFor({state:'visible'});
   await page.evaluate(async()=>{await __n64Test().emulator.checkpointFinishing;await __n64Test().emulator.logFinishing;});
   result.savedTrials=await page.evaluate(async()=>{const {N64LogStore}=await import('./n64-log-store.js'),{CheckpointStore}=await import('./n64-checkpoint-store.js');return {logs:(await new N64LogStore().list()).length,runs:(await new CheckpointStore().listRuns()).length};});
-  if(!c.logOff){result.logMemory=await page.evaluate(async id=>{const {N64LogStore}=await import('./n64-log-store.js');return (await new N64LogStore().read(id)).session.metadata.runtime;},result.recording.session);assert.equal(result.logMemory.memoryProfile.id,expectedMemory);assert.equal(result.logMemory.build.INITIAL_MEMORY,result.boot.initialMemoryBytes);}
+  if(!c.logOff){result.logMemory=await page.evaluate(async id=>{const {N64LogStore}=await import('./n64-log-store.js');return (await new N64LogStore().read(id)).session.metadata.runtime;},result.recording.session);assert.equal(result.logMemory.cpuBackend,expectedCPU);assert.equal(result.logMemory.settings.cpu,expectedCPU);assert.equal(result.logMemory.memoryProfile.id,expectedMemory);assert.equal(result.logMemory.build.INITIAL_MEMORY,result.boot.initialMemoryBytes);}
   assert.equal(result.savedTrials.logs,c.logOff?0:1);assert.equal(result.savedTrials.runs,c.checkpointProbe?1:0);
   await page.reload();await page.locator('#main-screen').waitFor({state:'visible'});await page.locator('#login-n64-logs').evaluate(button=>button.click());
-  assert.equal(await page.locator('#n64-memory-profile').inputValue(),expectedMemory);
+  assert.equal(await page.locator('#n64-memory-profile').inputValue(),expectedMemory);assert.equal(await page.locator('#n64-cpu-backend').inputValue(),expectedCPU);
   assert.equal(await page.locator('#n64-log-enabled').isChecked(),!c.logOff);assert.equal(await page.locator('#n64-checkpoint-enabled').isChecked(),!!c.checkpointProbe);
-  await page.locator('#n64-log-close').click();result.preferencesPersisted=true;assert.deepEqual(errors,[]);result.success=true;
+  await page.locator('#n64-log-close').click();result.preferencesPersisted=true;if(c.cpuBackend)result.cpuReset=await verifyCPUReset(page,expectedCPU);assert.deepEqual(errors,[]);result.success=true;
  }else{
  if(c.checkpointProbe){
   if(c.tlbProbe){

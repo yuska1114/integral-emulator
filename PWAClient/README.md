@@ -569,3 +569,42 @@ N64のEXITではSAV同期（同期保留時は確認済みの破棄）・実行�
 戻り先は同じアカウント・配信パスに限る15分有効の1回限りの目印で、ROM/SAV/認証情報を含みません。認証切れの場合はログインが必要です。
 SAV同期・終了状態確認・終了待機に失敗した場合は自動再読み込みを行いません。GB/MOBILE/ROOMのEXITには追加しません。
 WASMやメモリ・描画設定は999.0.7から変更していません。今回もROMを起動する実機検証はユーザーが行います。
+
+
+### 開発版999.0.9：ゲーム描画に基づく復旧確認と正常履歴の保護
+
+VI・swap・frontend frameの更新と、ゲームから供給された描画タスク/GLideN64での処理完了を分けます。前者だけが進んでも復旧成功とはしません。ステートを読み込んだ直後は「読込み完了・描画再開確認中」と表示します。
+
+復元後に新しいゲーム描画の供給・処理完了・画面への受渡しを確認し、その後の30秒の安定確認を通過するまでSAV同期とステート記録を保留します。10秒の実行時間内に再開を確認できなければ復旧未確認として古い候補へ進みます。手動で試して失敗した最新ステートは、続く自動復旧で再度選ばず、その次の世代を使います。回数上限・認証・SAVロックは従来どおり維持します。
+
+正常動作中にTLB例外数の増加を観測した場合は、直ちにステート更新とSAV同期を一時保護します。ゲーム描画が続くことを確認できれば解除し、例外後に描画供給が10秒再開しない場合に自動復旧します。TLB例外単独で即座に再起動せず、CPU例外のない静止場面も自動復旧の根拠にしません。保存の直前にも軽量なCPU/描画カウンターを確認し、疑わしい状態で正常時の10世代を上書きしないようにします。命令履歴やフレームバッファの常時採取は増やしません。
+
+これは描画命令の再開確認であり、画面内容やゲームの勝敗の正しさを保証するものではありません。正常な保存がすでに失われている場合は、SAVを保留したまま停止します。過去に保存された不健全なステートを正常な状態へ変換する機能ではありません。
+
+`tools/test_n64.py --recovery-health` は合成ROMと監視値の制御により、実報告と同じ「ゲーム描画0・VI/swapだけ進行」の条件、保存履歴保護、未確認時のSAV保留、古い候補への切替、実描画再開後の解除を検証します。詳細ログOFFは `--log-off` を併用します。既存の `--recovery-probe`、通常動作試験は維持します。
+
+### 開発版999.0.11: Pure Interpreterの比較
+
+起動前画面またはゲームメニューの「N64 診断ログ」で、**N64 CPU → Pure Interpreter（比較用）** を選択します。既定は従来のCached Interpreter。選択は端末に記憶し、次回STARTまたはRESETから適用します。ゲーム実行中の選択変更は進行中のCPUを切り替えません。「直近ステートから再走」と自動復旧は、その試行の起動時CPUを維持します。
+
+A〜F / E-AS32・128・512のメモリ設定と独立して選べます。同梱コアの `mupen64plus-cpucore = pure_interpreter` を起動前に設定し、実際のcore optionが一致することを確認します。双方のCPU実装は既存WASMに含まれており、ネイティブソース・WASM・メモリ/Asyncify・GLideN64・音声・ステート形式は変更しません。Pure Interpreterの速度はCached Interpreterより低下する場合があります。
+
+診断JSONの `session.metadata.runtime.cpuBackend` と `settings.cpu`、`runtime:load`、`runtime:ready.effectiveOptions.mupen64plus-cpucore`、snapshotの `cpuBackend` で選択を確認できます。checkpointには実効core optionsを含め、CPUが一致しない状態のimportを拒否します。Runtime識別情報のCPU欄は今回の起動設定を表し、WASMのSHA-256は同じメモリ構成のCached/Pureで共通です。
+
+自作合成ROMによる選択・実描画・10世代ステート・同じCPUでの再走・ログ継続・RESETでのCPU切替試験:
+
+```sh
+PYTHONPATH=src python3 PWAClient/tools/test_n64.py \
+  --output dist/n64-pure-test --playwright /path/to/playwright/index.mjs \
+  --browsers /path/to/playwright-browsers --browser webkit \
+  --memory-profile A --cpu-backend pure_interpreter --recording-only --checkpoint-probe
+```
+
+供給停止の推定条件を広げる変更は今回行いません。Pureへの切替で商用ROMの停止が解消するかは実機比較で確認が必要です。
+
+
+### 開発版999.0.10：Cボタンの丸型デザイン
+
+Cボタンを上下左右の黄色い丸4個に変更し、中央と四隅を空白にします。配置・サイズ編集では引き続き4個で1オブジェクトです。
+SETTINGSのGB BUTTON LAYOUT / N64 BUTTON LAYOUTを同じ行に配置し、その下にGB KEY CONFIG / N64 KEY CONFIGを並べます。狭い画面でも各ペアを横並びに表示します。
+保存したレイアウトやキー割当、入力方式は維持します。

@@ -10,7 +10,7 @@ export class N64Checkpoints {
  }
  input(player,id,value,frame){const key=player+':'+id;if(this.held.get(key)?.value===value)return;const event={player,id,value,frame,seq:++this.inputSeq,generation:this.generation};this.held.set(key,event);this.inputs.push(event);if(this.inputs.length>20000)this.inputs.shift();}
  capture(api,frame,clock){
-  if(!this.active||!this.canCapture()||frame%this.interval)return;if(this.freezeOnTLB&&api.diagnostics().cpu.firstTlbFault?.captured){this.log?.sample();this.freeze('first-tlb-fault');return;}
+  if(!this.active||!this.canCapture(api)||frame%this.interval)return;if(this.freezeOnTLB&&api.diagnostics().cpu.firstTlbFault?.captured){this.log?.sample();this.freeze('first-tlb-fault');return;}
   if(this.busy){this.log?.record('checkpoint-skipped',{frame,reason:'compression/storage busy'});return;}
   this.busy=true;const start=performance.now();
   try{const before=api.status().frames,state=api.exportState(),batteries=Array.from({length:api.checkpointSaveCount||1},(_,i)=>api.save(i)),mempak=api.mempak(),after=api.status().frames;

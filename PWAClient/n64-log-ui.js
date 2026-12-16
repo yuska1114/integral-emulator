@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import {MEMORY_PROFILES,memoryProfile,memoryLabel} from './n64-memory.js';
+import {CPU_BACKENDS,cpuBackend} from './n64-cpu.js';
 import {N64LogStore} from './n64-log-store.js';
 import {logFilename} from './n64-log-data.js';
 import {CheckpointStore} from './n64-checkpoint-store.js';
@@ -24,6 +25,10 @@ export function mountN64LogUI(emulator){
   try{emulator.memoryProfile=memoryProfile(localStorage.getItem('integral-n64-memory-profile')||'A').id;}catch{emulator.memoryProfile='A';}
   memorySelect.value=emulator.memoryProfile;
   memorySelect.onchange=()=>{emulator.memoryProfile=memoryProfile(memorySelect.value).id;try{localStorage.setItem('integral-n64-memory-profile',emulator.memoryProfile);}catch{}status('次回N64起動・RESETから比較ランタイムを適用します。');};
+  const cpuSelect=$('n64-cpu-backend');cpuSelect.replaceChildren(...CPU_BACKENDS.map(b=>new Option(b.label,b.id)));
+  try{emulator.cpuBackend=cpuBackend(localStorage.getItem('integral-n64-cpu-backend')||'cached_interpreter').id;}catch{emulator.cpuBackend='cached_interpreter';}
+  cpuSelect.value=emulator.cpuBackend;
+  cpuSelect.onchange=()=>{emulator.cpuBackend=cpuBackend(cpuSelect.value).id;try{localStorage.setItem('integral-n64-cpu-backend',emulator.cpuBackend);}catch{}status('次回N64起動・RESETからCPU設定を適用します。ステートからの再走は起動時のCPU設定を維持します。');};
   const currentID=()=>emulator.log?.id||emulator.checkpoints?.session;
   function selection(){const row=rows.find(s=>s.id===select.value);$('n64-log-download').disabled=!row||!!row.checkpointOnly;$('n64-log-delete').disabled=!row||select.value===currentID();}
   emulator.onLogStatus=(text,error)=>{$('n64-log-live-status').textContent=text;if(dialog.open&&error)status(text,true);};

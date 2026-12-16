@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import {memoryProfile} from './n64-memory.js';
+import {cpuBackend,runtimeWithCPU} from './n64-cpu.js';
 import {fitGameCanvas} from './screen.js';
 import {N64Diagnostics} from './n64-diagnostics.js';
 import {N64Checkpoints} from './n64-checkpoints.js';
@@ -32,13 +33,15 @@ export class N64Emulator {
     if(!continuation){this.recovery?.stop();this.activeRecoveryEnabled=this.rollbackEnabled===true;this.checkpointConfig=this.recovery?.config||RECOVERY_DEFAULTS;}
     this.faulted=false;
     this.activeMemoryProfile=memoryProfile((continuation?this.activeMemoryProfile:this.memoryProfile)||'A').id;
+    this.activeCPUBackend=cpuBackend((continuation?this.activeCPUBackend:this.cpuBackend)||'cached_interpreter').id;
+    const selectedCPU=this.activeCPUBackend;
     let buildError=null;
-    if(this.runtimeBuildForProfile)this.runtimeBuild=this.runtimeBuildForProfile(this.activeMemoryProfile).catch(error=>{buildError=error;return {unavailable:error.message};});
+    if(this.runtimeBuildForProfile)this.runtimeBuild=this.runtimeBuildForProfile(this.activeMemoryProfile).then(build=>runtimeWithCPU(build,selectedCPU)).catch(error=>{buildError=error;return {unavailable:error.message};});
     this.inputLog=new Map();if(!continuation)this.lastSessionID=null;
     if(!continuation&&this.diagnosticsEnabled!==false){
       try{this.log=new N64Diagnostics({metadata:{...this.logContext,restartOf},snapshot:()=>this.api?.diagnostics?.()||{loaded:false},state:()=>({running:this.running,ready:this.ready}),onStatus:(text,error)=>this.onLogStatus?.(text,error)});this.lastLogID=this.log.id;const log=this.log;this.runtimeBuild?.then(build=>log.record('runtime-build',build)).catch(error=>log.record('runtime-build-error',error));}catch(error){this.onLogStatus?.('診断ログを開始できません: '+error.message,true);}
     }
-    const frame=document.createElement('iframe');frame.className='n64-runtime';frame.title='N64画面';frame.width='640';frame.height='480';frame.allow='autoplay';const frameURL=new URL('./n64-frame.html',import.meta.url);if(this.activeMemoryProfile!=='A')frameURL.hash='memory='+this.activeMemoryProfile;frame.src=frameURL.href;
+    const frame=document.createElement('iframe');frame.className='n64-runtime';frame.title='N64画面';frame.width='640';frame.height='480';frame.allow='autoplay';const frameURL=new URL('./n64-frame.html',import.meta.url),parameters=new URLSearchParams();if(this.activeMemoryProfile!=='A')parameters.set('memory',this.activeMemoryProfile);if(selectedCPU!=='cached_interpreter')parameters.set('cpu',selectedCPU);frameURL.hash=parameters.toString();frame.src=frameURL.href;
     this.canvas=frame;this.surface.prepend(frame);
     try {
       await new Promise((resolve,reject)=>{const timeout=setTimeout(()=>reject(new Error('N64 Runtimeの読み込みがタイムアウトしました。')),45000);frame.onload=()=>{clearTimeout(timeout);frame.contentWindow.n64Runtime?resolve():reject(new Error('N64 Runtimeを読み込めません。'));};frame.onerror=()=>{clearTimeout(timeout);reject(new Error('N64 Runtimeの通信に失敗しました。'));};});
@@ -47,7 +50,7 @@ export class N64Emulator {
       await this.runtimeBuild;assertRuntime();if(buildError)throw buildError;
       const recorder=this.log;
       if(!continuation)this.lastSessionID=recorder?.id||((this.checkpointsEnabled||this.activeRecoveryEnabled)?new Date().toISOString()+'-'+crypto.randomUUID().slice(0,8):null);
-      if(!continuation&&(this.checkpointsEnabled||this.activeRecoveryEnabled)){this.checkpoints=new N64Checkpoints({session:this.lastSessionID,interval:this.checkpointConfig.checkpointIntervalVI,limit:this.checkpointConfig.checkpointLimit,freezeOnTLB:!this.activeRecoveryEnabled,canCapture:()=>!this.activeRecoveryEnabled||(this.running&&!this.faulted&&!this.recovery?.holdsSAV&&!this.recovery?.watch?.graphicsPending),metadata:logMetadata({...this.logContext,runtime:await this.runtimeBuild}),log:recorder,status:(text,error)=>this.onLogStatus?.(text,error)});}
+      if(!continuation&&(this.checkpointsEnabled||this.activeRecoveryEnabled)){this.checkpoints=new N64Checkpoints({session:this.lastSessionID,interval:this.checkpointConfig.checkpointIntervalVI,limit:this.checkpointConfig.checkpointLimit,freezeOnTLB:!this.activeRecoveryEnabled,canCapture:api=>!this.activeRecoveryEnabled||(this.running&&!this.faulted&&!this.recovery?.watch?.graphicsPending&&!!this.recovery?.canCapture(api.progress())),metadata:logMetadata({...this.logContext,runtime:await this.runtimeBuild}),log:recorder,status:(text,error)=>this.onLogStatus?.(text,error)});}
       const checkpoints=this.checkpoints,api=this.api;api.checkpointSaveCount=1+transfer.filter(Boolean).length;
       await bounded(this.api.load({rom,save,transfer,mempak,clock:this.clock,context:this.audio,gain:this.gain,videoProbeEnabled:!!recorder||!!checkpoints,checkpointFrame:frame=>checkpoints?.capture(api,frame,this.clock),diagnostic:(kind,data)=>recorder?.record('runtime:'+kind,data),error:error=>{if(this.api===api)this.runtimeFault(error);}}),45000);assertRuntime();
       this.loaded={rom,transfer};this.slotCount=1+transfer.filter(Boolean).length;this.ready=true;this.fitDisplay();this.onStateChange?.();
@@ -87,7 +90,7 @@ export class N64Emulator {
       const saves=Array.from({length:this.slotCount},(_,i)=>entry.files['save'+i+'.sav']);
       if(state.length<32||saves.some(s=>!s)||!entry.files['mempak.bin'])throw new Error('ステートの付随データが不足しています。');
       let i=1;const attached=loaded.transfer.map(t=>t?{...t,save:new Uint8Array(saves[i++])}:null);
-      const detail={checkpoint:entry.frame,frame:entry.metadata.frame,generation:checkpoints.generation+1,memoryProfile:this.activeMemoryProfile};
+      const detail={checkpoint:entry.frame,frame:entry.metadata.frame,generation:checkpoints.generation+1,memoryProfile:this.activeMemoryProfile,cpuBackend:this.activeCPUBackend};
       assertCurrent();checkpoints.freeze('checkpoint-retry');await checkpoints.flush();
       this.log?.sample({fullHistory:true});this.log?.record('checkpoint-retry-requested',detail);await this.log?.flush();
       await this.load(loaded.rom,new Uint8Array(saves[0]),attached,new Uint8Array(entry.files['mempak.bin']),{continuation:true});
@@ -99,7 +102,7 @@ export class N64Emulator {
       // A fresh iframe clears held controls; record their releases on the new timeline.
       checkpoints.restart({active:!keepFrozen});this.log?.restartRuntime(checkpoints.generation);
       for(const held of entry.metadata.held||[])if(held.value){this.api.input(held.player,held.id,0);checkpoints.input(held.player,held.id,0,this.api.frame());}
-      this.log?.record('checkpoint-retry-completed',{...detail,restoredFrontendFrame:this.api.frame()});await this.log?.flush();
+      this.log?.record('checkpoint-retry-completed',{...detail,restoredFrontendFrame:this.api.frame(),stateLoaded:true,gameGraphicsVerified:false});await this.log?.flush();
       this.ready=true;this.onStateChange?.();return detail;
     }catch(error){this.loaded=loaded;this.pause('checkpoint-retry-failed');this.log?.record('checkpoint-retry-failed',error);await this.log?.flush();throw error;}
     finally{this.retrying=false;}

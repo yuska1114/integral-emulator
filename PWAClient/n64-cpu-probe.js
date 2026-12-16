@@ -40,6 +40,18 @@ export function readCpuProbe(module){
     return {available:true,abi:1,enabled:!!word(2),sequence:word(3),counters,state,history,firstTlbFault:readFirstTlbFault(module),pcSampleIntervalVIs:60,guestRAMDumpIncluded:false,historyPolicy:{selectedEventBudgetPerKindPerVI:4,irqHistory:'SP/DP pending only; accepted IRQ with enabled DP pending is retained in graphics',taskAssociation:'taskType is current DMEM, not a completion-to-task identifier'}};
   }catch(error){return {available:false,reason:error.message};}
 }
+// Bounded supervisor view: no histories, instruction windows, or guest memory reads.
+export function readCpuHealth(module){
+ try{
+  if(module?._integral_n64_cpu_probe_abi?.()!==1)return {available:false};
+  const pointer=module._integral_n64_cpu_probe_ptr(),heap=module.HEAPU8;
+  if(!Number.isSafeInteger(pointer)||pointer<=0||pointer%4||pointer+WORDS*4>heap.byteLength)throw Error('CPU health bounds');
+  const view=new DataView(heap.buffer,heap.byteOffset+pointer,WORDS*4),word=i=>view.getUint32(i*4,true);
+  for(const [i,v] of [[0,1],[1,WORDS],[11,CPU_EVENTS.length],[12,CPU_STATE.length],[13,HEADER]])if(word(i)!==v)throw Error('CPU health layout');
+  const counter=name=>word(HEADER+CPU_EVENTS.indexOf(name)),state=name=>word(HEADER+CPU_EVENTS.length+CPU_STATE.indexOf(name));
+  return {available:true,enabled:!!word(2),tlbExceptions:counter('tlbException'),otherExceptions:counter('cpuOtherException'),viTicks:counter('viTicks'),pc:state('pc'),badVAddr:state('badVAddr'),queueInvalid:state('queueInvalid')};
+ }catch(error){return {available:false,reason:error.message};}
+}
 export class CpuHistoryTracker {
   constructor(){this.written={};}
   update(cpu,{fullHistory=false}={}){

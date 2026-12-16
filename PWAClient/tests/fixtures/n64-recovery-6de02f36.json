@@ -1,0 +1,545 @@
+{
+  "note": "Selected numeric progress observations only; no ROM/SAV/input/account data. Frontend swaps continued without new game graphics.",
+  "points": [
+    {
+      "seq": 1229,
+      "at": "2026-12-14T20:48:43.420Z",
+      "generation": 0,
+      "frames": 21501,
+      "video": {
+        "enabled": true,
+        "counters": {
+          "gfxTasks": 10146,
+          "audioTasks": 21475,
+          "dlistDispatch": 10146,
+          "rdpDispatch": 0,
+          "glideDlistEntered": 10146,
+          "glideDlistReturned": 10146,
+          "glideRdpEntered": 0,
+          "glideRdpReturned": 0,
+          "viEntered": 21501,
+          "viReturned": 21501,
+          "drawEntered": 2646498,
+          "drawReturned": 2646498,
+          "swapEntered": 21363,
+          "swapReturned": 21363,
+          "frontendNewFrames": 21362,
+          "frontendDuplicateFrames": 0
+        }
+      },
+      "cpu": {
+        "available": true,
+        "enabled": true,
+        "tlbExceptions": 0,
+        "viTicks": 21501
+      },
+      "webgl": {
+        "lost": false
+      }
+    },
+    {
+      "seq": 1244,
+      "at": "2026-12-14T20:48:48.429Z",
+      "generation": 0,
+      "frames": 21802,
+      "video": {
+        "enabled": true,
+        "counters": {
+          "gfxTasks": 10251,
+          "audioTasks": 21756,
+          "dlistDispatch": 10251,
+          "rdpDispatch": 0,
+          "glideDlistEntered": 10251,
+          "glideDlistReturned": 10251,
+          "glideRdpEntered": 0,
+          "glideRdpReturned": 0,
+          "viEntered": 21802,
+          "viReturned": 21802,
+          "drawEntered": 2661871,
+          "drawReturned": 2661871,
+          "swapEntered": 21664,
+          "swapReturned": 21664,
+          "frontendNewFrames": 21663,
+          "frontendDuplicateFrames": 0
+        }
+      },
+      "cpu": {
+        "available": true,
+        "enabled": true,
+        "tlbExceptions": 1,
+        "viTicks": 21802
+      },
+      "webgl": {
+        "lost": false
+      }
+    },
+    {
+      "seq": 1257,
+      "at": "2026-12-14T20:48:53.431Z",
+      "generation": 0,
+      "frames": 22102,
+      "video": {
+        "enabled": true,
+        "counters": {
+          "gfxTasks": 10251,
+          "audioTasks": 21977,
+          "dlistDispatch": 10251,
+          "rdpDispatch": 0,
+          "glideDlistEntered": 10251,
+          "glideDlistReturned": 10251,
+          "glideRdpEntered": 0,
+          "glideRdpReturned": 0,
+          "viEntered": 22102,
+          "viReturned": 22102,
+          "drawEntered": 2662471,
+          "drawReturned": 2662471,
+          "swapEntered": 21964,
+          "swapReturned": 21964,
+          "frontendNewFrames": 21963,
+          "frontendDuplicateFrames": 0
+        }
+      },
+      "cpu": {
+        "available": true,
+        "enabled": true,
+        "tlbExceptions": 1,
+        "viTicks": 22102
+      },
+      "webgl": {
+        "lost": false
+      }
+    },
+    {
+      "seq": 1271,
+      "at": "2026-12-14T20:48:58.435Z",
+      "generation": 0,
+      "frames": 22402,
+      "video": {
+        "enabled": true,
+        "counters": {
+          "gfxTasks": 10251,
+          "audioTasks": 22219,
+          "dlistDispatch": 10251,
+          "rdpDispatch": 0,
+          "glideDlistEntered": 10251,
+          "glideDlistReturned": 10251,
+          "glideRdpEntered": 0,
+          "glideRdpReturned": 0,
+          "viEntered": 22402,
+          "viReturned": 22402,
+          "drawEntered": 2663071,
+          "drawReturned": 2663071,
+          "swapEntered": 22264,
+          "swapReturned": 22264,
+          "frontendNewFrames": 22263,
+          "frontendDuplicateFrames": 0
+        }
+      },
+      "cpu": {
+        "available": true,
+        "enabled": true,
+        "tlbExceptions": 1,
+        "viTicks": 22402
+      },
+      "webgl": {
+        "lost": false
+      }
+    },
+    {
+      "seq": 1283,
+      "at": "2026-12-14T20:49:03.443Z",
+      "generation": 0,
+      "frames": 22677,
+      "video": {
+        "enabled": true,
+        "counters": {
+          "gfxTasks": 10251,
+          "audioTasks": 22445,
+          "dlistDispatch": 10251,
+          "rdpDispatch": 0,
+          "glideDlistEntered": 10251,
+          "glideDlistReturned": 10251,
+          "glideRdpEntered": 0,
+          "glideRdpReturned": 0,
+          "viEntered": 22677,
+          "viReturned": 22677,
+          "drawEntered": 2663621,
+          "drawReturned": 2663621,
+          "swapEntered": 22539,
+          "swapReturned": 22539,
+          "frontendNewFrames": 22538,
+          "frontendDuplicateFrames": 0
+        }
+      },
+      "cpu": {
+        "available": true,
+        "enabled": true,
+        "tlbExceptions": 1,
+        "viTicks": 22677
+      },
+      "webgl": {
+        "lost": false
+      }
+    },
+    {
+      "seq": 1289,
+      "at": "2026-12-14T20:49:06.270Z",
+      "generation": 0,
+      "frames": 22677,
+      "video": {
+        "enabled": true,
+        "counters": {
+          "gfxTasks": 10251,
+          "audioTasks": 22445,
+          "dlistDispatch": 10251,
+          "rdpDispatch": 0,
+          "glideDlistEntered": 10251,
+          "glideDlistReturned": 10251,
+          "glideRdpEntered": 0,
+          "glideRdpReturned": 0,
+          "viEntered": 22677,
+          "viReturned": 22677,
+          "drawEntered": 2663621,
+          "drawReturned": 2663621,
+          "swapEntered": 22539,
+          "swapReturned": 22539,
+          "frontendNewFrames": 22538,
+          "frontendDuplicateFrames": 0
+        }
+      },
+      "cpu": {
+        "available": true,
+        "enabled": true,
+        "tlbExceptions": 1,
+        "viTicks": 22677
+      },
+      "webgl": {
+        "lost": false
+      }
+    },
+    {
+      "seq": 1306,
+      "at": "2026-12-14T20:49:08.446Z",
+      "generation": 1,
+      "frames": 103,
+      "video": {
+        "enabled": true,
+        "counters": {
+          "gfxTasks": 0,
+          "audioTasks": 1,
+          "dlistDispatch": 0,
+          "rdpDispatch": 0,
+          "glideDlistEntered": 0,
+          "glideDlistReturned": 0,
+          "glideRdpEntered": 0,
+          "glideRdpReturned": 0,
+          "viEntered": 104,
+          "viReturned": 104,
+          "drawEntered": 304,
+          "drawReturned": 304,
+          "swapEntered": 105,
+          "swapReturned": 105,
+          "frontendNewFrames": 103,
+          "frontendDuplicateFrames": 0
+        }
+      },
+      "cpu": {
+        "available": true,
+        "enabled": true,
+        "tlbExceptions": 1,
+        "viTicks": 104
+      },
+      "webgl": {
+        "lost": false
+      }
+    },
+    {
+      "seq": 1309,
+      "at": "2026-12-14T20:49:13.447Z",
+      "generation": 1,
+      "frames": 403,
+      "video": {
+        "enabled": true,
+        "counters": {
+          "gfxTasks": 0,
+          "audioTasks": 1,
+          "dlistDispatch": 0,
+          "rdpDispatch": 0,
+          "glideDlistEntered": 0,
+          "glideDlistReturned": 0,
+          "glideRdpEntered": 0,
+          "glideRdpReturned": 0,
+          "viEntered": 404,
+          "viReturned": 404,
+          "drawEntered": 1204,
+          "drawReturned": 1204,
+          "swapEntered": 405,
+          "swapReturned": 405,
+          "frontendNewFrames": 403,
+          "frontendDuplicateFrames": 0
+        }
+      },
+      "cpu": {
+        "available": true,
+        "enabled": true,
+        "tlbExceptions": 1,
+        "viTicks": 404
+      },
+      "webgl": {
+        "lost": false
+      }
+    },
+    {
+      "seq": 1313,
+      "at": "2026-12-14T20:49:18.451Z",
+      "generation": 1,
+      "frames": 703,
+      "video": {
+        "enabled": true,
+        "counters": {
+          "gfxTasks": 0,
+          "audioTasks": 1,
+          "dlistDispatch": 0,
+          "rdpDispatch": 0,
+          "glideDlistEntered": 0,
+          "glideDlistReturned": 0,
+          "glideRdpEntered": 0,
+          "glideRdpReturned": 0,
+          "viEntered": 704,
+          "viReturned": 704,
+          "drawEntered": 2104,
+          "drawReturned": 2104,
+          "swapEntered": 705,
+          "swapReturned": 705,
+          "frontendNewFrames": 703,
+          "frontendDuplicateFrames": 0
+        }
+      },
+      "cpu": {
+        "available": true,
+        "enabled": true,
+        "tlbExceptions": 1,
+        "viTicks": 704
+      },
+      "webgl": {
+        "lost": false
+      }
+    },
+    {
+      "seq": 1316,
+      "at": "2026-12-14T20:49:23.455Z",
+      "generation": 1,
+      "frames": 1003,
+      "video": {
+        "enabled": true,
+        "counters": {
+          "gfxTasks": 0,
+          "audioTasks": 1,
+          "dlistDispatch": 0,
+          "rdpDispatch": 0,
+          "glideDlistEntered": 0,
+          "glideDlistReturned": 0,
+          "glideRdpEntered": 0,
+          "glideRdpReturned": 0,
+          "viEntered": 1004,
+          "viReturned": 1004,
+          "drawEntered": 3004,
+          "drawReturned": 3004,
+          "swapEntered": 1005,
+          "swapReturned": 1005,
+          "frontendNewFrames": 1003,
+          "frontendDuplicateFrames": 0
+        }
+      },
+      "cpu": {
+        "available": true,
+        "enabled": true,
+        "tlbExceptions": 1,
+        "viTicks": 1004
+      },
+      "webgl": {
+        "lost": false
+      }
+    },
+    {
+      "seq": 1320,
+      "at": "2026-12-14T20:49:28.464Z",
+      "generation": 1,
+      "frames": 1304,
+      "video": {
+        "enabled": true,
+        "counters": {
+          "gfxTasks": 0,
+          "audioTasks": 1,
+          "dlistDispatch": 0,
+          "rdpDispatch": 0,
+          "glideDlistEntered": 0,
+          "glideDlistReturned": 0,
+          "glideRdpEntered": 0,
+          "glideRdpReturned": 0,
+          "viEntered": 1305,
+          "viReturned": 1305,
+          "drawEntered": 3907,
+          "drawReturned": 3907,
+          "swapEntered": 1306,
+          "swapReturned": 1306,
+          "frontendNewFrames": 1304,
+          "frontendDuplicateFrames": 0
+        }
+      },
+      "cpu": {
+        "available": true,
+        "enabled": true,
+        "tlbExceptions": 1,
+        "viTicks": 1305
+      },
+      "webgl": {
+        "lost": false
+      }
+    },
+    {
+      "seq": 1323,
+      "at": "2026-12-14T20:49:33.467Z",
+      "generation": 1,
+      "frames": 1604,
+      "video": {
+        "enabled": true,
+        "counters": {
+          "gfxTasks": 0,
+          "audioTasks": 1,
+          "dlistDispatch": 0,
+          "rdpDispatch": 0,
+          "glideDlistEntered": 0,
+          "glideDlistReturned": 0,
+          "glideRdpEntered": 0,
+          "glideRdpReturned": 0,
+          "viEntered": 1605,
+          "viReturned": 1605,
+          "drawEntered": 4807,
+          "drawReturned": 4807,
+          "swapEntered": 1606,
+          "swapReturned": 1606,
+          "frontendNewFrames": 1604,
+          "frontendDuplicateFrames": 0
+        }
+      },
+      "cpu": {
+        "available": true,
+        "enabled": true,
+        "tlbExceptions": 1,
+        "viTicks": 1605
+      },
+      "webgl": {
+        "lost": false
+      }
+    },
+    {
+      "seq": 1328,
+      "at": "2026-12-14T20:49:38.471Z",
+      "generation": 1,
+      "frames": 1904,
+      "video": {
+        "enabled": true,
+        "counters": {
+          "gfxTasks": 0,
+          "audioTasks": 1,
+          "dlistDispatch": 0,
+          "rdpDispatch": 0,
+          "glideDlistEntered": 0,
+          "glideDlistReturned": 0,
+          "glideRdpEntered": 0,
+          "glideRdpReturned": 0,
+          "viEntered": 1905,
+          "viReturned": 1905,
+          "drawEntered": 5707,
+          "drawReturned": 5707,
+          "swapEntered": 1906,
+          "swapReturned": 1906,
+          "frontendNewFrames": 1904,
+          "frontendDuplicateFrames": 0
+        }
+      },
+      "cpu": {
+        "available": true,
+        "enabled": true,
+        "tlbExceptions": 1,
+        "viTicks": 1905
+      },
+      "webgl": {
+        "lost": false
+      }
+    },
+    {
+      "seq": 1349,
+      "at": "2026-12-14T20:49:43.474Z",
+      "generation": 1,
+      "frames": 2204,
+      "video": {
+        "enabled": true,
+        "counters": {
+          "gfxTasks": 0,
+          "audioTasks": 1,
+          "dlistDispatch": 0,
+          "rdpDispatch": 0,
+          "glideDlistEntered": 0,
+          "glideDlistReturned": 0,
+          "glideRdpEntered": 0,
+          "glideRdpReturned": 0,
+          "viEntered": 2205,
+          "viReturned": 2205,
+          "drawEntered": 6607,
+          "drawReturned": 6607,
+          "swapEntered": 2206,
+          "swapReturned": 2206,
+          "frontendNewFrames": 2204,
+          "frontendDuplicateFrames": 0
+        }
+      },
+      "cpu": {
+        "available": true,
+        "enabled": true,
+        "tlbExceptions": 1,
+        "viTicks": 2205
+      },
+      "webgl": {
+        "lost": false
+      }
+    },
+    {
+      "seq": 1370,
+      "at": "2026-12-14T20:49:48.482Z",
+      "generation": 1,
+      "frames": 2411,
+      "video": {
+        "enabled": true,
+        "counters": {
+          "gfxTasks": 0,
+          "audioTasks": 1,
+          "dlistDispatch": 0,
+          "rdpDispatch": 0,
+          "glideDlistEntered": 0,
+          "glideDlistReturned": 0,
+          "glideRdpEntered": 0,
+          "glideRdpReturned": 0,
+          "viEntered": 2412,
+          "viReturned": 2412,
+          "drawEntered": 7228,
+          "drawReturned": 7228,
+          "swapEntered": 2413,
+          "swapReturned": 2413,
+          "frontendNewFrames": 2411,
+          "frontendDuplicateFrames": 0
+        }
+      },
+      "cpu": {
+        "available": true,
+        "enabled": true,
+        "tlbExceptions": 1,
+        "viTicks": 2412
+      },
+      "webgl": {
+        "lost": false
+      }
+    }
+  ]
+}

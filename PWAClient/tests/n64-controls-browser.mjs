@@ -18,6 +18,13 @@ const object=id=>page.locator(`#layout-preview [data-object="${id}"]`);
 async function scale(id,value){await page.locator('#layout-toggle').click();await page.locator('#layout-button').selectOption(id);await page.locator('#layout-scale').evaluate((e,value)=>{e.value=String(value);e.dispatchEvent(new Event('input',{bubbles:true}));},value);assert.equal(await page.locator('#layout-fields input[type=range]').count(),1);await page.locator('#layout-toggle').click();}
 try{
  await page.goto(`http://127.0.0.1:${server.address().port}/integral_emulator_pwa/`);await page.locator('#username').fill('controls-fixture');await page.locator('#password').fill('ui-only-fixture');await page.locator('#login-form button').click();await page.locator('#main-screen').waitFor({state:'visible'});await settings();
+ for(const viewport of [{width:320,height:568},{width:390,height:844},{width:1024,height:768}]){
+  await page.setViewportSize(viewport);
+  for(const [a,b] of [['edit-layout','edit-n64-layout'],['gb-key-config','n64-key-config']]){
+   const left=await page.locator('#'+a).boundingBox(),right=await page.locator('#'+b).boundingBox();assert.ok(Math.abs(left.y-right.y)<1);assert.ok(right.x>=left.x+left.width);assert.ok(right.x+right.width<=viewport.width);assert.ok(left.height>=48&&right.height>=48);
+  }
+ }
+ result.pairedSettingsButtons=true;await page.setViewportSize({width:390,height:844});await page.screenshot({path:out+'/settings-paired.png',fullPage:true});
  await page.locator('#n64-key-config').click();await page.locator('#n64-keys-screen').waitFor({state:'visible'});assert.equal(await page.locator('#n64-key-settings button').count(),18);
  await page.locator('#n64-key-settings button').nth(0).click();await page.keyboard.press('KeyV');await settle();assert.equal(await page.evaluate(()=>__controls().settings.n64Keys.A),'KeyV');
  await page.locator('#n64-key-settings button').nth(1).click();await page.keyboard.press('KeyV');await settle();assert.match(await page.locator('#status').textContent(),/別のN64ボタン/);assert.equal(await page.locator('#n64-key-settings button').nth(1).textContent(),'KeyK');
@@ -26,6 +33,8 @@ try{
  await page.locator('#n64-keys-screen [data-screen=settings]').click();await page.locator('#edit-n64-layout').click();await page.locator('#layout-editor').waitFor({state:'visible'});
  assert.equal(await page.locator('#layout-preview [data-object]').count(),9);assert.equal(await page.locator('#layout-preview [data-object=dpad] button').count(),4);assert.equal(await page.locator('#layout-preview [data-object=cbuttons] button').count(),4);assert.equal(await page.locator('#layout-stage iframe').count(),0);
  const colors=await page.evaluate(()=>Object.fromEntries(['dpad','cbuttons'].map(id=>[id,getComputedStyle(document.querySelector(`#layout-preview [data-object=${id}]`),'::before').backgroundColor])));assert.equal(colors.dpad,'rgb(69, 72, 75)');assert.equal(colors.cbuttons,'rgb(230, 186, 54)');result.colors=colors;
+ const cDesign=await page.locator('#layout-preview [data-object=cbuttons]').evaluate(element=>({center:getComputedStyle(element,'::before').display,radii:[...element.querySelectorAll('button')].map(button=>getComputedStyle(button).borderRadius)}));assert.equal(cDesign.center,'none');assert.deepEqual(cDesign.radii,['50%','50%','50%','50%']);result.circularCButtons=true;
+ assert.equal(await page.locator('#layout-preview [data-object=cbuttons]').count(),1);
  const box=await object('dpad').boundingBox();await page.mouse.move(box.x+box.width/2,box.y+box.height/2);await page.mouse.down();await page.mouse.move(box.x+box.width/2+24,box.y+box.height/2+18,{steps:5});await page.mouse.up();assert.ok(await page.evaluate(()=>__controls().n64Layout.draft.portrait.objects.dpad.x)>0);
  await scale('dpad',150);await scale('cbuttons',125);await page.screenshot({path:out+'/n64-layout-portrait.png',fullPage:true});
  const preview=await page.locator('#layout-preview [data-object]').evaluateAll(nodes=>Object.fromEntries(nodes.map(n=>[n.dataset.object,{left:n.getBoundingClientRect().left,top:n.getBoundingClientRect().top,width:n.getBoundingClientRect().width,height:n.getBoundingClientRect().height}])));

@@ -624,9 +624,9 @@ async function restartN64Checkpoint() {
   emulator.pause("checkpoint-retry-menu");clearControls();
   if(n64Recovery.active){await prepareN64Recovery();n64Recovery.manualBegin();}else await refreshAuthority(run.records);
   // Never read batteries from the possibly damaged old WASM instance.
-  let detail;try{detail=await n64Emulator.restartCheckpoint({keepFrozen:n64Recovery.active});if(n64Recovery.active)n64Recovery.manualRestored();}catch(error){if(n64Recovery.active)n64Recovery.halt("手動再走に失敗しました。",error);throw error;}
+  let detail;try{detail=await n64Emulator.restartCheckpoint({keepFrozen:n64Recovery.active});if(n64Recovery.active)n64Recovery.manualRestored(detail);}catch(error){if(n64Recovery.active)n64Recovery.halt("手動再走に失敗しました。",error);throw error;}
   gameHasError=false;run.syncFailed=false;
-  message(`直近ステート（${detail.frame}f）から再走します。診断ログは継続します。`);
+  message(`ステート（${detail.frame}f）の読込みが完了しました。${n64Recovery.active?"ゲーム描画の再開を確認中です。":"描画復旧は未確認です。"}診断ログは継続します。`);
   resumeAfterMenu=false;
   if(!document.hidden){emulator.resume();$("#pause").textContent="PAUSE";closeGameMenu(false);}
 }

@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Isolated WASM lifetime, optional diagnostics and opt-in checkpoint capture.
 import {memoryProfile,runtimeURL} from './n64-memory.js';
-const selectedMemory=memoryProfile(new URLSearchParams(location.hash.slice(1)).get('memory')||'A');
+import {cpuBackend,verifyCPUBackend} from './n64-cpu.js';
+const runtimeParameters=new URLSearchParams(location.hash.slice(1));
+const selectedMemory=memoryProfile(runtimeParameters.get('memory')||'A'),selectedCPU=cpuBackend(runtimeParameters.get('cpu')||'cached_interpreter').id;
 let initialMemoryBytes=null,closed=false;
 import {cartridgeSave,transferBattery,transferSave} from './n64-save.js';
 import {readVideoProbe} from './n64-video-probe.js';
-import {readCpuProbe} from './n64-cpu-probe.js';
+import {readCpuProbe,readCpuHealth} from './n64-cpu-probe.js';
 let M,original,transfers=[],audio,sources=new Set(),audioListeners=[],onError=()=>{},gl,record=()=>{},reportingFault=false,scheduledUntil=0,effectiveOptions=null,stateWaiter=null;
 const canvas=document.querySelector('canvas'),nativeGet=HTMLCanvasElement.prototype.getContext;
 const nativeAudioContext=window.AudioContext,nativeWebkitAudioContext=window.webkitAudioContext;
@@ -33,7 +35,7 @@ window.n64Runtime={
     if(typeof clock!=='function')throw new Error('N64の時刻供給を確認できません。');
     clock();Date.now=()=>Math.floor(clock()/1000);
     onError=error;record=typeof listener==='function'?listener:()=>{};
-    diagnostic('load',{saveBytes:save?.length||0,transferSlots:transfer.map(e=>e?{romBytes:e.rom?.length,saveBytes:e.save?.length}:null)});
+    diagnostic('load',{cpuBackend:selectedCPU,saveBytes:save?.length||0,transferSlots:transfer.map(e=>e?{romBytes:e.rom?.length,saveBytes:e.save?.length}:null)});
     audio=context;original=new Uint8Array(save).slice();
     if(![0,512,2048,32768,65536,131072].includes(original.length))throw new Error('N64のSAVサイズに対応していません。');
     // The already-unlocked parent context avoids a second iPhone audio gesture.
@@ -63,7 +65,7 @@ window.n64Runtime={
     for(const path of ['/roms','/saves','/system','/transfer'])mkdir(path);
     M.FS.writeFile('/roms/game.z64',new Uint8Array(rom));M.FS.writeFile('/saves/cartridge.sav',original);
     if(mempak){if(mempak.length!==131072)throw new Error('コントローラーパックのサイズが不正です。');M.FS.writeFile('/saves/mempak.bin',new Uint8Array(mempak));}
-    const options={'mupen64plus-rdp-plugin':'gliden64','mupen64plus-rsp-plugin':'hle','mupen64plus-cpucore':'cached_interpreter','mupen64plus-43screensize':'640x480','mupen64plus-EnableCopyColorFromRDRAM':'False','mupen64plus-alt-map':'True'};
+    const options={'mupen64plus-rdp-plugin':'gliden64','mupen64plus-rsp-plugin':'hle','mupen64plus-cpucore':selectedCPU,'mupen64plus-43screensize':'640x480','mupen64plus-EnableCopyColorFromRDRAM':'False','mupen64plus-alt-map':'True'};
     transfers=transfer.map((entry,id)=>{
       options['mupen64plus-pak'+(id+1)]=entry?'transfer':'memory';
       if(!entry)return null;
@@ -79,19 +81,20 @@ window.n64Runtime={
     while(M._get_current_frame_count()<2){if(performance.now()-start>30000)throw new Error('N64の起動が停止しました。');await new Promise(resolve=>setTimeout(resolve,30));}
     this.pause();
     const optionJSON=M._get_core_options_json?.();effectiveOptions=optionJSON?Object.fromEntries(JSON.parse(M.UTF8ToString(optionJSON)).options.map(option=>[option.key,option.current])):null;
+    verifyCPUBackend(effectiveOptions,selectedCPU);
     diagnostic('ready',{...this.diagnostics(),effectiveOptions,renderer:gl?{version:gl.getParameter(gl.VERSION),renderer:gl.getParameter(gl.RENDERER),vendor:gl.getParameter(gl.VENDOR)}:null});
     if(!gl || !(gl instanceof WebGL2RenderingContext))throw new Error('WebGL2が必要です。');
     if(M._integral_n64_cart_size()>original.length)throw new Error('N64 SAVのサイズがカートリッジと一致しません。');
     transfers.forEach((battery,id)=>{if(battery&&(!M._integral_n64_tp_ready(id)||M._integral_n64_tp_size(id)!==battery.ramSize))throw new Error(`${id+1}PのTransfer Pakを読み込めませんでした。`);});
     return this.status();
   },
-  status(){const options=M?._get_core_options_json?.();return {memoryProfile:selectedMemory,initialMemoryBytes,memoryBytes:M?.HEAPU8?.byteLength,frames:M?._get_current_frame_count(),webgl2:!!gl,attributes:gl?.getContextAttributes(),cartridgeType:M?._integral_n64_cart_type(),transfer:transfers.map((battery,id)=>battery?{ready:!!M._integral_n64_tp_ready(id),size:M._integral_n64_tp_size(id)}:null),effectiveCoreOptions:options?Object.fromEntries(JSON.parse(M.UTF8ToString(options)).options.map(option=>[option.key,option.current])):null};},
-  progress(){let frames=null,sampleError=null;try{frames=M?._get_current_frame_count();}catch(error){sampleError={message:error.message};}return {frames,sampleError,video:readVideoProbe(M),webgl:{lost:gl?.isContextLost()}};},
+  status(){const options=M?._get_core_options_json?.();return {cpuBackend:selectedCPU,memoryProfile:selectedMemory,initialMemoryBytes,memoryBytes:M?.HEAPU8?.byteLength,frames:M?._get_current_frame_count(),webgl2:!!gl,attributes:gl?.getContextAttributes(),cartridgeType:M?._integral_n64_cart_type(),transfer:transfers.map((battery,id)=>battery?{ready:!!M._integral_n64_tp_ready(id),size:M._integral_n64_tp_size(id)}:null),effectiveCoreOptions:options?Object.fromEntries(JSON.parse(M.UTF8ToString(options)).options.map(option=>[option.key,option.current])):null};},
+  progress(){let frames=null,sampleError=null;try{frames=M?._get_current_frame_count();}catch(error){sampleError={message:error.message};}return {frames,sampleError,video:readVideoProbe(M),cpu:readCpuHealth(M),webgl:{lost:gl?.isContextLost()}};},
   diagnostics(){
     let frames=null,sampleError=null;
     try{frames=M?._get_current_frame_count();}catch(error){sampleError={message:error.message,stack:error.stack};}
     const video=readVideoProbe(M),cpu=readCpuProbe(M);
-    return {memoryProfile:selectedMemory,initialMemoryBytes,loaded:!!M,frames,frameSource:'frontend',sampleError,memoryBytes:M?.HEAPU8?.byteLength,video,cpu,
+    return {cpuBackend:selectedCPU,memoryProfile:selectedMemory,initialMemoryBytes,loaded:!!M,frames,frameSource:'frontend',sampleError,memoryBytes:M?.HEAPU8?.byteLength,video,cpu,
       webgl:{available:!!gl,lost:gl?.isContextLost(),width:canvas.width,height:canvas.height,attributes:gl?.getContextAttributes()},
       audio:audio?{state:audio.state,currentTime:audio.currentTime,sampleRate:audio.sampleRate,sources:sources.size,scheduledSeconds:Math.max(0,scheduledUntil-audio.currentTime)}:null,
       capabilities:{cpu:cpu.available,rsp:false,rdp:false,vi:false,nativeMemoryProbe:false,videoPipeline:video.available,cpuInterrupts:cpu.available}};

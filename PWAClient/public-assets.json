@@ -84,5 +84,6 @@
   "runtime/n64/asyncify-as512/provenance.json": "application/json; charset=utf-8",
   "n64-recovery.js": "text/javascript; charset=utf-8",
   "n64-layout.js": "text/javascript; charset=utf-8",
-  "n64-exit-return.js": "text/javascript; charset=utf-8"
+  "n64-exit-return.js": "text/javascript; charset=utf-8",
+  "n64-cpu.js": "text/javascript; charset=utf-8"
 }

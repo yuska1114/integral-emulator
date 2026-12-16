@@ -22,6 +22,14 @@ test('simultaneous retry request is rejected without touching the active operati
  await assert.rejects(N64Emulator.prototype.restartCheckpoint.call({retrying:true}),/再走中/);
 });
 
+test('checkpoint CPU mismatch is rejected before state import or SAV availability',async()=>{
+ const oldList=CheckpointStore.prototype.list,oldRead=CheckpointStore.prototype.read;
+ const state=await new Response(new Blob([new Uint8Array(32)]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer();
+ CheckpointStore.prototype.list=async()=>[{frame:60}];CheckpointStore.prototype.read=async()=>({frame:60,metadata:{frame:60,status:{effectiveCoreOptions:{'mupen64plus-cpucore':'cached_interpreter'}}},files:{'state.gz':state,'save0.sav':new ArrayBuffer(0),'mempak.bin':new ArrayBuffer(131072)}});
+ let imported=false;const e={ready:true,slotCount:1,loaded:{rom:new Uint8Array(64),transfer:[]},checkpoints:{session:'same',generation:0,flush:async()=>{},freeze(){}},pause(){},async load(){this.ready=true;this.api={status:()=>({effectiveCoreOptions:{'mupen64plus-cpucore':'pure_interpreter'}}),importState:async()=>{imported=true;}};}};
+ try{await assert.rejects(N64Emulator.prototype.restartCheckpoint.call(e),/設定が一致しません/);assert.equal(imported,false);assert.equal(e.ready,false);assert.equal(e.retrying,false);}finally{CheckpointStore.prototype.list=oldList;CheckpointStore.prototype.read=oldRead;}
+});
+
 test('failed state import stays unready and cannot expose partial batteries to SAV sync',async()=>{
  const oldList=CheckpointStore.prototype.list,oldRead=CheckpointStore.prototype.read;
  const state=await new Response(new Blob([new Uint8Array(32)]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer();

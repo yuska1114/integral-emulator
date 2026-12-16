@@ -3,10 +3,10 @@ import test from 'node:test';import assert from 'node:assert/strict';
 import {N64Recovery,recoveryConfig,RECOVERY_DEFAULTS} from '../n64-recovery.js';
 import {N64Emulator} from '../n64-emulator.js';
 function fixture({count=10,config={},fail=0,prepare=async()=>{}}={}){
- let now=0,visible=true,frames=0,gfx=0,present=0;const events=[],restores=[],notices=[];
- const e={loaded:{},ready:true,running:true,faulted:false,log:{id:'one-log',record:(kind,detail)=>events.push({kind,detail})},checkpoints:{active:true,async flush(){},freeze(){this.active=false;},resumeRecording(){this.active=true;}},pause(){this.running=false;},api:{diagnostics:()=>({frames,video:{enabled:true,counters:{gfxTasks:gfx,dlistDispatch:gfx,rdpDispatch:gfx,swapReturned:present,frontendNewFrames:present}}})},async checkpointList(){return Array.from({length:count},(_,i)=>({frame:(count-i)*60,metadata:{frame:(count-i)*60}}));},async restartCheckpoint(options){restores.push(options.frameKey);if(restores.length<=fail)throw Error('invalid state');this.faulted=false;this.ready=true;}};
+ let now=0,visible=true,frames=0,gfx=0,present=0,tlb=0;const events=[],restores=[],notices=[];
+ const e={loaded:{},ready:true,running:true,faulted:false,log:{id:'one-log',record:(kind,detail)=>events.push({kind,detail})},checkpoints:{active:true,async flush(){},freeze(){this.active=false;},resumeRecording(){this.active=true;}},pause(){this.running=false;},api:{diagnostics:()=>({frames,cpu:{available:true,enabled:true,tlbExceptions:tlb,viTicks:frames},video:{enabled:true,counters:{gfxTasks:gfx,dlistDispatch:gfx,rdpDispatch:0,glideDlistReturned:gfx,glideRdpReturned:0,swapReturned:present,frontendNewFrames:present}}})},async checkpointList(){return Array.from({length:count},(_,i)=>({frame:(count-i)*60,metadata:{frame:(count-i)*60}}));},async restartCheckpoint(options){restores.push(options.frameKey);if(restores.length<=fail)throw Error('invalid state');this.faulted=false;this.ready=true;}};
  const r=new N64Recovery(e,{timer:false,now:()=>now,visible:()=>visible,config,prepare,restored:()=>{e.running=true;},changed:n=>notices.push(n)});e.recovery=r;
- return {e,r,events,restores,notices,setVisible:v=>{visible=v;},advance:(ms=1000,{progress=true,graphics=true,presentation=true}={})=>{now+=ms;if(progress)frames++;if(graphics)gfx++;if(presentation)present++;r.tick();}};
+ return {e,r,events,restores,notices,setVisible:v=>{visible=v;},advance:(ms=1000,{progress=true,graphics=true,presentation=true,tlbFault=false}={})=>{now+=ms;if(tlbFault)tlb++;if(progress)frames++;if(graphics)gfx++;if(presentation)present++;r.tick();}};
 }
 async function fault(f){assert.equal(f.r.fault(new Error('controlled fault')),true);await f.r.task;}
 test('default settings preserve 60 VI / ten generations and validate configurable limits',()=>{
@@ -46,4 +46,36 @@ test('manual recovery keeps quarantine and does not reset the session retry budg
 });
 test('all public SAV reads reject faulted or probationary runtimes',()=>{
  for(const flags of [{faulted:true},{recovery:{holdsSAV:true}}])assert.throws(()=>N64Emulator.prototype.save.call({ready:true,api:{save:()=>{throw Error('must not be called');}},...flags}),/復旧/);
+});
+
+
+test('a guest TLB anomaly protects history immediately but resumed game graphics clear the suspicion',()=>{
+ const f=fixture();f.r.start(true);f.advance();assert.equal(f.r.canCapture(f.e.api.diagnostics()),true);
+ f.advance(1000,{graphics:false,tlbFault:true});assert.equal(f.r.holdsSAV,true);assert.equal(f.r.canCapture(f.e.api.diagnostics()),false);assert.equal(f.restores.length,0);
+ f.advance();assert.equal(f.r.holdsSAV,false);assert.equal(f.r.canCapture(f.e.api.diagnostics()),true);assert.equal(f.restores.length,0,'a TLB exception by itself is not a reboot trigger');
+});
+test('frames and swaps without post-restore game work cannot release SAV quarantine and roll back older states',async()=>{
+ const f=fixture();f.r.start(true);await fault(f);
+ for(let trial=0;trial<3;trial++){
+  for(let i=0;i<11;i++)f.advance(1000,{graphics:false});await f.r.task;
+ }
+ assert.equal(f.r.phase,'stopped');assert.equal(f.r.holdsSAV,true);assert.deepEqual(f.restores,[600,540,480]);assert.equal(f.events.some(e=>e.kind==='recovery:stable'),false);assert.equal(f.e.checkpoints.active,false);
+});
+test('manual no-picture recovery skips the already attempted newest state',async()=>{
+ const f=fixture();f.r.start(true);f.r.manualBegin();f.r.manualRestored({checkpoint:600});
+ for(let i=0;i<11;i++)f.advance(1000,{graphics:false});await f.r.task;
+ assert.deepEqual(f.restores,[540]);assert.equal(f.r.holdsSAV,true);assert.equal(f.events.some(e=>e.kind==='recovery:stable'),false);
+});
+test('pre-restore warmup graphics do not prove resumed rendering, and supply alone is insufficient',async()=>{
+ const f=fixture();f.r.start(true);f.advance();f.advance();f.r.manualBegin();f.r.manualRestored({checkpoint:600});
+ for(let i=0;i<10;i++)f.advance(1000,{graphics:false});assert.equal(f.r.stable,0);assert.equal(f.r.verification.verified,false);
+});
+
+test('repeated guest exceptions cannot postpone a graphics-supply failure forever',async()=>{
+ const f=fixture();f.r.start(true);f.advance();for(let i=0;i<10;i++)f.advance(1000,{graphics:false,tlbFault:true});await f.r.task;assert.equal(f.restores.length,1);assert.ok(f.events.some(e=>e.kind==='recovery:detected'&&e.detail.kind==='guest-graphics-stalled'));
+});
+
+test('missing render probes and invalid progress never prove a healthy capture or recovery',async()=>{
+ const f=fixture();f.r.start(true);f.advance();const d=f.e.api.diagnostics();assert.equal(f.r.canCapture({...d,sampleError:{message:'probe failed'}}),false);assert.equal(f.r.canCapture({...d,webgl:{lost:true}}),false);
+ f.e.api.diagnostics=()=>({frames:1,video:{enabled:false}});f.r.tick();await f.r.task;assert.equal(f.r.holdsSAV,true);assert.ok(f.events.some(e=>e.kind==='recovery:detected'&&e.detail.kind==='graphics-probe-unavailable'));
 });

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {CPU_EVENTS,CPU_STATE,CPU_RECORD,readCpuProbe,readFirstTlbFault,CpuHistoryTracker} from '../n64-cpu-probe.js';
+import {CPU_EVENTS,CPU_STATE,CPU_RECORD,readCpuProbe,readCpuHealth,readFirstTlbFault,CpuHistoryTracker} from '../n64-cpu-probe.js';
 import {diagnosticValue} from '../n64-log-data.js';
 const words=14+18+40+160*16;
 function fixture(){
@@ -59,4 +59,11 @@ test('first fault reader rejects invalid pointers/layout and distinguishes an un
 test('fault instruction words and all registers survive the actual snapshot sanitization depth',()=>{
  const {module}=faultFixture(),fault=readFirstTlbFault(module),snapshot=diagnosticValue({cpu:{firstTlbFault:fault}});
  assert.equal(snapshot.cpu.firstTlbFault.instructionWindows[0].words[0].word,0x8c0a0000);assert.equal(snapshot.cpu.firstTlbFault.gpr.length,32);assert.equal(snapshot.cpu.firstTlbFault.incoming.pc,0x80012344);
+});
+
+test('recovery health reads counters without copying histories or guest instruction windows',()=>{
+ const {module,set}=fixture();set(14+CPU_EVENTS.indexOf('tlbException'),1);set(14+CPU_EVENTS.indexOf('viTicks'),21712);set(14+18+CPU_STATE.indexOf('pc'),0x80036404);
+ const d=readCpuHealth(module);assert.equal(d.available,true);assert.equal(d.enabled,true);assert.equal(d.tlbExceptions,1);assert.equal(d.viTicks,21712);assert.equal(d.pc,0x80036404);assert.equal('history' in d,false);assert.equal('firstTlbFault' in d,false);
+ for(const pointer of [0,1,-4,2**32])assert.equal(readCpuHealth({...module,_integral_n64_cpu_probe_ptr:()=>pointer}).available,false);
+ set(13,15);assert.equal(readCpuHealth(module).available,false);
 });
