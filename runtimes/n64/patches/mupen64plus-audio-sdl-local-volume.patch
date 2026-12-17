@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Apply local playback gain after the existing, unmodified media capture hook.
+--- a/src/sdl_backend.c
++++ b/src/sdl_backend.c
+@@ -36,6 +36,7 @@
+ #include "circular_buffer.h"
+ #include "main.h"
+ #include "resamplers/resamplers.h"
++#include "integral_audio_volume.h"
+ 
+ #define M64P_PLUGIN_PROTOTYPES 1
+ #include "m64p_common.h"
+@@ -119,6 +120,7 @@
+     unsigned int output_frequency;
+     unsigned int speed_factor;
+ 
++    unsigned int local_volume_percent;
+     unsigned int swap_channels;
+ 
+     unsigned int audio_sync;
+@@ -179,6 +181,9 @@
+         remote_media_audio(stream, (size_t)len,
+                            sdl_backend->output_frequency, 2U);
+     }
++    /* Capture is already complete. Scale only the device playback buffer. */
++    integral_audio_volume_s16((int16_t *)stream, (size_t)len / sizeof(int16_t),
++                             sdl_backend->local_volume_percent);
+ }
+ 
+ static size_t new_primary_buffer_size(const struct sdl_backend* sdl_backend)
+@@ -350,6 +355,7 @@
+         return NULL;
+     }
+ 
++    sdl_backend->local_volume_percent = integral_audio_volume_from_environment();
+     sdl_backend->config = config;
+     sdl_backend->input_frequency = default_frequency;
+     sdl_backend->swap_channels = swap_channels;

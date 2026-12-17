@@ -525,6 +525,10 @@ static void clear_local_slot(AppState *state)
 
 static bool configure_reset_confirmation(AppState *state)
 {
+    if (integral_config_apply_audio_volume(state->config_path) != 0) {
+        copy_text(state->login.status, sizeof(state->login.status), "VOLUME APPLY FAILED");
+        return false;
+    }
     if (SDL_setenv(INTEGRAL_RESET_CONFIRM_ENV,
                    integral_config_confirm_reset(state->config_path) ? "1" : "0", 1) == 0) return true;
     copy_text(state->login.status, sizeof(state->login.status), "RESET CONFIG APPLY FAILED");

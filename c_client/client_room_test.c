@@ -100,7 +100,7 @@ static int n64_rom_preset_test(const char *self, const char *directory)
     strcpy(previous.rom_path, "nested/sample-b.z64");
     assert(integral_config_save_n64_rom("client_local.conf", &previous) == 0);
     FILE *reset_config = fopen("client_local.conf", "a");
-    assert(reset_config); fputs("reset.confirm=0\n", reset_config); assert(fclose(reset_config) == 0);
+    assert(reset_config); fputs("reset.confirm=0\naudio.volume=35\n", reset_config); assert(fclose(reset_config) == 0);
     assert(SDL_setenv("INTEGRAL_PRESET_EXPECT_CONFIRM", "0", 1) == 0);
     app_state_init(&app, "client.conf");
     app.login.selected = FIELD_LOCAL_MODE;
@@ -257,7 +257,7 @@ static int game_rom_preset_test(const char *self, const char *directory)
     offline.n64 = presets.n64;
     assert(integral_config_save_launch_presets("client_local.conf", &offline) == 0);
     FILE *reset_config = fopen("client_local.conf", "a");
-    assert(reset_config); fputs("reset.confirm=0\n", reset_config); assert(fclose(reset_config) == 0);
+    assert(reset_config); fputs("reset.confirm=0\naudio.volume=35\n", reset_config); assert(fclose(reset_config) == 0);
     assert(SDL_setenv("INTEGRAL_PRESET_EXPECT_CONFIRM", "0", 1) == 0);
     app_state_init(&app, "client.conf"); app.login.selected = FIELD_LOCAL_MODE;
     handle_login_key(&app, &enter); app.local.play_game_mode_selected = 0;
@@ -305,6 +305,8 @@ int main(int argc, char **argv)
         const char *expected = getenv("INTEGRAL_PRESET_EXPECT_CONFIRM");
         if (expected) assert(getenv("INTEGRAL_EMULATOR_CONFIRM_RESET") &&
                              !strcmp(getenv("INTEGRAL_EMULATOR_CONFIRM_RESET"), expected));
+        assert(getenv("INTEGRAL_EMULATOR_AUDIO_VOLUME") &&
+               !strcmp(getenv("INTEGRAL_EMULATOR_AUDIO_VOLUME"), "35"));
         return 0;
     }
     if (argc == 3 && !strcmp(argv[1], "--n64-rom-preset")) return n64_rom_preset_test(argv[0], argv[2]);
@@ -359,10 +361,22 @@ int main(int argc, char **argv)
         assert(app.ui.options_ir_off_delay_ticks==13);
         app.ui.options_selected=1;key.keysym.sym=SDLK_RETURN;handle_options_key(&app,&key);
         assert(app.ui.options_sgb_enabled);
+        app.ui.options_selected=2;
+        assert(app.ui.options_audio_volume==100 && integral_config_audio_volume(app.config_path)==100);
+        key.keysym.sym=SDLK_LEFT;
+        for (unsigned i=0;i<25;i++) handle_options_key(&app,&key);
+        assert(app.ui.options_audio_volume==0 && integral_config_audio_volume(app.config_path)==0);
+        key.keysym.sym=SDLK_RIGHT;
+        for (unsigned i=0;i<25;i++) handle_options_key(&app,&key);
+        assert(app.ui.options_audio_volume==100 && integral_config_audio_volume(app.config_path)==100);
+        key.keysym.sym=SDLK_LEFT;key.repeat=1;handle_options_key(&app,&key);
+        assert(app.ui.options_audio_volume==100);key.repeat=0;handle_options_key(&app,&key);
+        assert(app.ui.options_audio_volume==95);
         key.keysym.sym=SDLK_ESCAPE;handle_options_key(&app,&key);
         assert(app.ui.screen==SCREEN_SETTINGS && app.ui.settings_selected==3);
         key.keysym.sym=SDLK_RETURN;handle_settings_key(&app,&key);
         assert(app.ui.options_ir_off_delay_ticks==13 && app.ui.options_sgb_enabled);
+        assert(app.ui.options_audio_volume==95 && integral_config_audio_volume(app.config_path)==95);
         key.keysym.sym=SDLK_ESCAPE;handle_options_key(&app,&key);
         key.keysym.sym=SDLK_RETURN;
         app.ui.settings_selected=0;handle_settings_key(&app,&key);

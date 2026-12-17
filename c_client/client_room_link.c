@@ -784,6 +784,10 @@ static bool start_room_gb_runtime_fixed_host_runtime(
     char rtc_target_text[32] = {0};
     bool host = strcmp(role, "host") == 0;
     if (state->link.room_client_started) return true;
+    if (integral_config_apply_audio_volume(state->config_path) != 0) {
+        copy_text(state->login->status, sizeof(state->login->status), "VOLUME APPLY FAILED");
+        return false;
+    }
     client_room_window_size(state, &window_width, &window_height);
     if (access(integral_gb_runtime_fixed_host_runtime_path(), X_OK) != 0) {
         copy_text(state->login->status, sizeof(state->login->status),

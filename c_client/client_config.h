@@ -73,6 +73,10 @@ int integral_config_load_local(const char *path, IntegralConfigLocal *local);
 unsigned integral_config_ir_off_delay(const char *path);
 int integral_config_sgb_enabled(const char *path);
 int integral_config_save_sgb(const char *path, int enabled);
+unsigned integral_config_audio_volume(const char *path);
+int integral_config_save_audio_volume(const char *path, unsigned percent);
+/* Set the child-process startup environment, including the Windows CRT copy. */
+int integral_config_apply_audio_volume(const char *path);
 int integral_config_confirm_reset(const char *path);
 int integral_config_save_local(const char *path, const IntegralConfigLocal *local);
 int integral_config_load_window(const char *path, IntegralConfigWindow *window);
