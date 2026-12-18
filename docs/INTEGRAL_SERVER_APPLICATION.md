@@ -1,7 +1,7 @@
 # INTEGRAL EMULATOR サーバー運用手順書
 
 この文書は、独立アプリケーション版INTEGRAL EMULATORサーバーの導入と日常運用を説明します。
-サーバーのバージョンは`0.4.1`です。
+サーバーのバージョンは`0.4.1-beta`です。
 
 サーバーはPython HTTP APIと、GB／N64 ROOM用のMedia Relayで構成されます。
 インターネットへの外部公開、リバースプロキシ、ファイアウォール、ドメイン等の
@@ -23,7 +23,7 @@ INTEGRAL_EMULATOR_ALLOWED_CLIENT_VERSIONS=0.5.*-beta
 ```
 
 照合する場合は前者を`1`にし、後者へ許可する機械判定値またはパターンをカンマ区切りで記載して
-`sudo integral-server restart`を実行します。Server 0.4.1からワイルドカードに対応します。
+`sudo integral-server restart`を実行します。Server 0.4.1-betaからワイルドカードに対応します。
 既定の`0.5.*-beta`は`0.5.0-beta`、`0.5.1-beta`等を許可し、0.4.2以前や`0.6.0-beta`は拒否します。
 
 大文字・小文字を区別して文字列全体を照合します。glob形式の`*`は0文字以上、`?`は任意の1文字、

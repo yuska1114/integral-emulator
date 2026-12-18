@@ -1,6 +1,6 @@
 # RTC管理規約と改修記録
 
-対象: Server 0.4.1 / C Client 0.5.0-beta以降（RTC対応版） / PWA申告版 0.5.0-beta。
+対象: Server 0.4.1-beta / C Client 0.5.0-beta以降（RTC対応版） / PWA申告版 0.5.0-beta。
 実装基点: main `188d3c9`。
 PWA資材自体の版は独立した版管理を維持する。RTC導入時は0.2.0、バックグラウンド同期の改善版は0.2.3。
 
@@ -89,7 +89,7 @@ INTEGRAL_EMULATOR_CLIENT_VERSION_CHECK_ENABLED=1
 INTEGRAL_EMULATOR_ALLOWED_CLIENT_VERSIONS=0.5.*-beta
 ```
 
-0.4.2以前、未申告、リスト外を既定で拒否する。Server 0.4.1から許可項目は大文字・小文字を区別したglob照合となり、
+0.4.2以前、未申告、リスト外を既定で拒否する。Server 0.4.1-betaから許可項目は大文字・小文字を区別したglob照合となり、
 既定の`0.5.*-beta`は0.5系betaのパッチ版更新を許可する。無効化または許可リストの変更は可能。
 既存envで明示された許可リストは自動変更しない。
 設定変更で接続を許可しても旧RTC方式を互換実装するわけではない。
