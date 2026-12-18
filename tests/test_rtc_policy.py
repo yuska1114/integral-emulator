@@ -6,6 +6,7 @@ import unittest
 from unittest.mock import patch
 
 from integral_emulator.api import LeagueApplication
+from integral_emulator.server_cli import read_environment, write_initial_configuration
 from integral_emulator.errors import AuthenticationError, ClientVersionNotAllowedError
 
 
@@ -31,12 +32,16 @@ class RTCPolicyTests(unittest.TestCase):
 
     def test_default_rejects_old_versions_and_missing_version(self):
         self.assertTrue(self.app.client_version_check_enabled)
-        self.assertEqual(self.app.allowed_client_versions, {"0.5.0-beta"})
-        for version in [None, "0.4.0-beta", "0.4.1-beta", "0.4.2", "0.4.2-beta"]:
+        self.assertEqual(self.app.allowed_client_versions, {"0.5.*-beta"})
+        for version in [None, "", 5, [], {}, "0.4.0-beta", "0.4.1-beta", "0.4.2", "0.4.2-beta",
+                        "0.6.0-beta", "1.5.0-beta", "0.5.1", "0.5.1-BETA", "0.5.1-beta-extra",
+                        "prefix0.5.1-beta", " 0.5.1-beta", "0.5.1-beta ", "0x5x1-beta"]:
             with self.subTest(version=version), self.assertRaises(ClientVersionNotAllowedError):
                 self.login(version)
-        token = self.login("0.5.0-beta")["token"]["token"]
-        self.assertTrue(self.app.handle_request("GET", "/me", bearer_token=token))
+        for version in ("0.5.0-beta", "0.5.1-beta", "0.5.12-beta"):
+            with self.subTest(version=version):
+                token = self.login(version)["token"]["token"]
+                self.assertTrue(self.app.handle_request("GET", "/me", bearer_token=token))
 
     def test_operator_can_disable_or_customize_version_check(self):
         self.app.client_version_check_enabled = False
@@ -44,6 +49,37 @@ class RTCPolicyTests(unittest.TestCase):
         self.app.client_version_check_enabled = True
         self.app.allowed_client_versions = frozenset({"custom-client"})
         self.assertTrue(self.login("custom-client"))
+
+    def test_glob_patterns_and_exact_versions_can_be_mixed(self):
+        self.app.allowed_client_versions = frozenset({"0.5.*-beta", "custom-client", "release-?[12]"})
+        for version in ("0.5.9-beta", "custom-client", "release-a1", "release-b2"):
+            with self.subTest(version=version):
+                self.assertTrue(self.login(version))
+        for version in ("CUSTOM-client", "prefixcustom-client", "custom-client-extra", "release-a3", "release-aa1"):
+            with self.subTest(version=version), self.assertRaises(ClientVersionNotAllowedError):
+                self.login(version)
+
+    def test_all_versions_pattern_still_requires_a_nonempty_string(self):
+        self.app.allowed_client_versions = frozenset({"*"})
+        self.assertTrue(self.login("custom-client"))
+        for version in (None, "", 5, [], {}):
+            with self.subTest(version=version), self.assertRaises(ClientVersionNotAllowedError):
+                self.login(version)
+
+    def test_initial_configuration_uses_wildcard_and_preserves_existing_file(self):
+        path = Path(self.directory.name) / "integral-server.env"
+        storage = Path(self.directory.name) / "storage"
+        self.assertTrue(write_initial_configuration(path, storage))
+        values = read_environment(path)
+        self.assertEqual(values["INTEGRAL_EMULATOR_ALLOWED_CLIENT_VERSIONS"], "0.5.*-beta")
+        self.assertEqual(values["INTEGRAL_EMULATOR_CLIENT_VERSION_CHECK_ENABLED"], "1")
+        with patch.dict(os.environ, values, clear=True):
+            app = LeagueApplication(storage)
+        self.assertEqual(app.allowed_client_versions, {"0.5.*-beta"})
+        original = "# operator configuration\nINTEGRAL_EMULATOR_ALLOWED_CLIENT_VERSIONS=0.5.0-beta\n"
+        path.write_text(original)
+        self.assertFalse(write_initial_configuration(path, storage))
+        self.assertEqual(path.read_text(), original)
 
     def test_pre_cutover_tokens_need_new_login_only_when_check_enabled(self):
         with patch("integral_emulator.sqlite_auth.issue_secret", return_value="token_pre_cutover"):

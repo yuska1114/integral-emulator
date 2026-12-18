@@ -158,7 +158,7 @@ class ApiTests(unittest.TestCase):
 
     def test_client_version_http_policy_auth_and_rate_limit(self) -> None:
         password = "correct horse battery staple"
-        for name in ("VersionOff", "VersionOn", "VersionRate"):
+        for name in ("VersionOff", "VersionOn", "VersionRate", "VersionGlob"):
             self.app.auth.register(name, password)
         server = ThreadingHTTPServer(("127.0.0.1", 0), create_handler(self.app))
         thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -194,6 +194,16 @@ class ApiTests(unittest.TestCase):
             status, body = login("VersionOn", {}, "wrong password")
             self.assertEqual(status, 401)
             self.assertEqual(body["error"]["code"], "authentication_failed")
+            self.app.allowed_client_versions = frozenset({"0.5.*-beta"})
+            for version in ("0.5.0-beta", "0.5.1-beta"):
+                self.assertEqual(login("VersionGlob", {"client_version": version})[0], 200)
+            for extra in ({}, {"client_version": "0.6.0-beta"}, {"client_version": "0.5.1-BETA"}):
+                with patch.object(self.app.auth.repository, "create_session") as create:
+                    status, body = login("VersionGlob", extra)
+                self.assertEqual(status, 426)
+                self.assertEqual(body["error"]["code"], "client_version_not_allowed")
+                create.assert_not_called()
+            self.assertEqual(login("VersionGlob", {"client_version": "0.5.1-beta"}, "wrong password")[0], 401)
             self.app.allowed_client_versions = frozenset()
             self.assertEqual(login("VersionOn", {"client_version": "0.2.0-beta"})[0], 426)
             for _ in range(10):

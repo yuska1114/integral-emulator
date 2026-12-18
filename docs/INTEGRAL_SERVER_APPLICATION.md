@@ -1,7 +1,7 @@
 # INTEGRAL EMULATOR サーバー運用手順書
 
 この文書は、独立アプリケーション版INTEGRAL EMULATORサーバーの導入と日常運用を説明します。
-サーバーのバージョンは`0.4.0-beta`です。
+サーバーのバージョンは`0.4.1`です。
 
 サーバーはPython HTTP APIと、GB／N64 ROOM用のMedia Relayで構成されます。
 インターネットへの外部公開、リバースプロキシ、ファイアウォール、ドメイン等の
@@ -19,14 +19,23 @@ PWAは同じリポジトリの`PWAClient/`で独立してビルド・配信・�
 
 ```dotenv
 INTEGRAL_EMULATOR_CLIENT_VERSION_CHECK_ENABLED=1
-INTEGRAL_EMULATOR_ALLOWED_CLIENT_VERSIONS=0.5.0-beta
+INTEGRAL_EMULATOR_ALLOWED_CLIENT_VERSIONS=0.5.*-beta
 ```
 
-照合する場合は前者を`1`にし、後者へ許可する機械判定値をカンマ区切りで記載して
-`sudo integral-server restart`を実行します。例：`0.5.0-beta`。
-現行C ClientとPWAの機械判定値は`0.5.0-beta`です。0.4.2以前は既定で拒否します。
-大文字・小文字や接頭辞を含め完全一致で比較し、範囲指定やワイルドカードは使えません。
+照合する場合は前者を`1`にし、後者へ許可する機械判定値またはパターンをカンマ区切りで記載して
+`sudo integral-server restart`を実行します。Server 0.4.1からワイルドカードに対応します。
+既定の`0.5.*-beta`は`0.5.0-beta`、`0.5.1-beta`等を許可し、0.4.2以前や`0.6.0-beta`は拒否します。
+
+大文字・小文字を区別して文字列全体を照合します。glob形式の`*`は0文字以上、`?`は任意の1文字、
+`[abc]`は指定文字のいずれかに一致します。数値のバージョン範囲指定ではありません。
+ワイルドカードのない項目は従来どおり完全一致です。
+例：`0.5.*-beta,custom-client`でパターンと完全一致を混在できます。
+申告値はトリムや大文字・小文字の変換をしません。未送信・空文字・文字列以外は拒否します。
 有効時にリストが空なら全版を拒否します。照合無効時にはリストを適用しません。
+
+新しい既定値は環境変数未指定時と新規設定の生成時に適用します。
+既存の`integral-server.env`は自動で書き換えないため、完全一致の旧設定から変更する場合は
+管理者が`INTEGRAL_EMULATOR_ALLOWED_CLIENT_VERSIONS=0.5.*-beta`へ編集して再起動してください。
 
 未送信・不一致はHTTP 426と`client_version_not_allowed`を返し、Clientには
 `ASK SERVER ADMIN FOR SUPPORTED VERSION`を表示します。利用者には対応版を案内してください。
