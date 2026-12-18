@@ -22,6 +22,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
+from fnmatch import fnmatchcase
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -281,7 +282,7 @@ class LeagueApplication:
         )
         self.allowed_client_versions = frozenset(
             item.strip() for item in os.environ.get(
-                "INTEGRAL_EMULATOR_ALLOWED_CLIENT_VERSIONS", "0.5.0-beta"
+                "INTEGRAL_EMULATOR_ALLOWED_CLIENT_VERSIONS", "0.5.*-beta"
             ).split(",") if item.strip()
         )
         self.allow_user_initial_save_import = environment_boolean(
@@ -730,7 +731,9 @@ class LeagueApplication:
                 server_id=server_id,
                 client_version_allowed=(not self.client_version_check_enabled or (
                     isinstance(body.get("client_version"), str) and
-                    body["client_version"] in self.allowed_client_versions
+                    bool(body["client_version"]) and
+                    any(fnmatchcase(body["client_version"], pattern)
+                        for pattern in self.allowed_client_versions)
                 )),
             )
             user = self.auth.require_user(token.token)

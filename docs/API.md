@@ -44,9 +44,12 @@ curl http://127.0.0.1:8080/health
 - `GET /me`
 
 `POST /auth/login`は、C Clientが以後の認証に使用するBearer tokenを返します。
-リクエストの`client_version`は機械判定用文字列（現行版：`0.4.0-beta`）です。
-サーバーの照合は既定で無効で、未送信のClientも接続できます。有効時は許可リストへ
-完全一致する版のみログインできます。未送信・不一致はHTTP `426 Upgrade Required`、
+リクエストの`client_version`は機械判定用文字列（例：`0.5.0-beta`、`0.5.1-beta`）です。
+サーバーの照合は既定で有効で、Server 0.4.1-betaの既定許可リストは`0.5.*-beta`です。
+許可項目はカンマ区切りで、文字列全体に対する大文字・小文字を区別したglob照合
+（`*`、`?`、`[abc]`）を行い、いずれかに一致する版のみログインできます。
+ワイルドカードのない項目は従来どおり完全一致です。照合無効時は許可リストを適用しません。
+有効時の未送信・空文字・文字列以外・不一致はHTTP `426 Upgrade Required`、
 `error.code=client_version_not_allowed`、
 `error.message=ASK SERVER ADMIN FOR SUPPORTED VERSION`を返し、トークンを発行しません。
 資格情報の不正は従来の401、レート制限は従来の429が優先されます。
