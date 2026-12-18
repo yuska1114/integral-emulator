@@ -109,4 +109,4 @@ $(BUILD_DIR):
 clean:
 	$(RM) $(RUNTIME_BIN) $(MOBILE_CORE_TEST_BIN) $(MOBILE_RUNTIME_HOST_TEST_BIN) $(MOBILE_ROUTE_ENGINE_TEST_BIN)
 
-$(RUNTIME_BIN): ../../../common/rtc_clock.h
+$(RUNTIME_BIN): ../../../common/rtc_clock.h ../../../common/audio_volume.h

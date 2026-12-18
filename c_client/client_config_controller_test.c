@@ -22,6 +22,22 @@ int main(void)
 #endif
     (void)remove(path);
     if (!integral_config_confirm_reset(path)) return 80;
+    if (integral_config_audio_volume(path) != 100u) return 90;
+    const char *volume_text[] = {"0", "5", "50", "100", "101", "-5", "50junk", "", "99999999999999"};
+    const unsigned volume_expected[] = {0,5,50,100,100,100,100,100,100};
+    for (unsigned i=0; i<sizeof(volume_expected)/sizeof(volume_expected[0]); ++i) {
+        FILE *f=fopen(path,"w"); if (!f) return 91;
+        fprintf(f,"audio.volume=%s\nsgb=disable\nreset.confirm=0\n",volume_text[i]);fclose(f);
+        if (integral_config_audio_volume(path)!=volume_expected[i]) return 92;
+        IntegralConfigWindow w={.width=720,.height=480};
+        if (integral_config_save_window(path,&w) || integral_config_audio_volume(path)!=volume_expected[i]) return 93;
+    }
+    if (integral_config_save_audio_volume(path,35) || integral_config_sgb_enabled(path) ||
+        integral_config_confirm_reset(path) || integral_config_audio_volume(path)!=35) return 94;
+    if (integral_config_save_audio_volume(path,101)!=-1 || integral_config_audio_volume(path)!=35) return 95;
+    if (integral_config_apply_audio_volume(path) || strcmp(getenv("INTEGRAL_EMULATOR_AUDIO_VOLUME"),"35")) return 96;
+    (void)remove(path);
+
     const char *confirm_values[] = {"0", "1", "invalid", "", "-1"};
     for (unsigned i = 0; i < 5; i++) {
         FILE *file = fopen(path, "w");

@@ -200,7 +200,8 @@ static void draw_options(SDL_Renderer *renderer, const AppState *state)
     IntegralClientMenuView view = menu_view(state, state->ui.options_selected);
     integral_client_ui_draw_options(renderer, &view,
                                     state->ui.options_ir_off_delay_ticks,
-                                    state->ui.options_sgb_enabled);
+                                    state->ui.options_sgb_enabled,
+                                    state->ui.options_audio_volume);
 }
 
 

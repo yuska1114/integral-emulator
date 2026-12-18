@@ -44,6 +44,50 @@ EXPORTは登録枠番号付きのSAV名で出力し、同名ROMの別枠も別�
 OPTIONSの設定値は画面へ入るときに読み込み、表示中の描画は保持した状態だけを参照します。
 値を変更すると設定ファイルへ保存し、再入時に最新値を読み直します。
 
+## 音量（0.5.1-beta）
+
+`SETTINGS > OPTIONS > VOLUME`を左右キーで0～100%の範囲で5%刻みに変更します。
+既定は100%、0%はミュートです。アカウント別の既存`.conf`、LOCAL MODEでは
+`config/integral_client_local.conf`の`audio.volume`へ保存します。未指定・不正値は100%として扱い、
+ほかの設定を保存したときも音量を保持します。変更は次のゲーム起動から反映します。
+
+GB MODE（1／2 SLOT）、MOBILE MODE、N64 MODE、GB/N64 ROOMのHost・Remoteに共通です。
+ROOMでは各端末の再生音量を独立して調整し、配信PCMは保持します。ミュートでも無音サンプルを
+同じ数だけ再生キューへ投入し、コアの進行・音声同期・通信量を維持します。
+
+実装上の出力経路は次のとおりです。
+
+| 経路 | 音量を適用する位置 |
+| --- | --- |
+| GB 1/2 SLOT・MOBILE | 共通AudioPlayerのローカル再生用コピー、SDL投入前 |
+| GB ROOM Host | 相手側PCMの配信後、自分側PCMのSDL投入前 |
+| GB/N64 ROOM Remote | ADPCM復号後、自端末のSDL投入前 |
+| N64 MODE・N64 ROOM Host | 同梱SDLプラグインの配信用PCM取得後、音声コールバック出力 |
+
+起動時の値はローカルの`INTEGRAL_EMULATOR_AUDIO_VOLUME`で子Runtimeへ渡します。
+N64用共通ヘッダーはビルド時にSDLプラグインの作業ツリーへコピーし、
+`mupen64plus-audio-sdl-local-volume.patch`を既存の配信・同期パッチの後、変更通知パッチの前に適用します。
+
+検証コマンド:
+
+```sh
+make -C c_client audio-output-test client-config-controller-test
+(cd c_client && SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy ./build/client_room_test --focus-return)
+python3 scripts/test_n64_audio_volume.py
+```
+
+2026-12-18の検証では、macOSのC Client・GB・MOBILE Runtimeと変更後のN64 SDLプラグインを
+ビルドしました。音声出力試験で0／25／50／100%のPCM、入力データの非破壊、ミュート時の
+サンプル数・再生開始、起動時設定の保持、ROOM配信ADPCMの不変性を確認しています。
+Windows実機のUCRT64とWindows上のUbuntu 22.04 VMware VMでも、設定保存と
+変更後のN64音声コールバックをコンパイル・実行し、配信PCMが不変であることと
+ミュート時にもバッファ消費・同期設定が維持されることを確認しました。
+Python全399テスト（環境条件による4件スキップ）と`make -C c_client smoke`も成功しました。
+これらは自動試験による確認であり、各ゲームの聴感確認や実機間ROOM対戦での音量比較は未実施です。
+
+Client表示版・機械判定値は`0.5.1-beta`です。既存Serverで版照合を有効にしている場合は、
+管理者が許可リストへ`0.5.1-beta`を追加する必要があります。通信形式とServerプログラムの変更はありません。
+
 ## LOCAL MODEの設定
 
 ログイン画面の`LOCAL MODE`からメインメニューの`SETTINGS`へ進めます。

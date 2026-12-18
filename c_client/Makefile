@@ -100,8 +100,8 @@ GB_ENGINE_HEADERS := ../runtimes/common/screenshot.h ../runtimes/common/screensh
 	../runtimes/gb/src/server/secure_memory.h ../runtimes/gb/src/server/sgb_boot_resource.h \
 	../runtimes/gb/src/server/slot.h ../runtimes/gb/src/serial/serial_peripheral.h \
 	../runtimes/n64/src/remote_media_ipc.h $(SAMEBOY_HEADERS)
-GB_ENGINE_HEADERS += ../runtimes/gb/src/common/utf8_file.h
-CLIENT_HEADERS := client_state.h client_version.h client_app.h client_local.h client_view.h client_runtime_support.h client_log.h client_diagnostics.h client_save_outbox.h client_launch_n64_local.h client_launch_gb_mobile.h client_save_sync.h client_launch_gb_local.h client_config.h client_account.h client_user_config.h client_rom_catalog.h client_rom_editor.h client_rom_registration.h client_file_io.h client_key_config.h client_ui_common.h client_ui_account.h client_ui_menu.h credential_store.h $(HTTP_HEADERS) mobile_session_contract.h \
+GB_ENGINE_HEADERS += ../runtimes/gb/src/common/utf8_file.h ../runtimes/common/audio_volume.h
+CLIENT_HEADERS := ../runtimes/common/audio_volume.h client_state.h client_version.h client_app.h client_local.h client_view.h client_runtime_support.h client_log.h client_diagnostics.h client_save_outbox.h client_launch_n64_local.h client_launch_gb_mobile.h client_save_sync.h client_launch_gb_local.h client_config.h client_account.h client_user_config.h client_rom_catalog.h client_rom_editor.h client_rom_registration.h client_file_io.h client_key_config.h client_ui_common.h client_ui_account.h client_ui_menu.h credential_store.h $(HTTP_HEADERS) mobile_session_contract.h \
 	client_room_common.h client_room_link.h client_room_n64.h \
 	room_poll_worker.h media_relay_client.h n64_runtime_media_stream.h media_codec.h media_h264.h \
 	rom_metadata.h sdl_text.h sdl_unicode_text.h gb_runtime_fixed_host_rom_resolver.h \
@@ -485,7 +485,7 @@ $(BUILD_DIR)/client_n64_memory_test$(EXEEXT): client_n64_memory_test.c $(SOURCES
 n64-client-memory-test: $(BUILD_DIR)/client_n64_memory_test$(EXEEXT)
 	./$(BUILD_DIR)/client_n64_memory_test$(EXEEXT)
 
-smoke: $(TARGET) n64-transfer-memory-test n64-client-memory-test
+smoke: $(TARGET) n64-transfer-memory-test n64-client-memory-test audio-output-test
 	$(MAKE) room-state-test
 	$(MAKE) save-sync-test
 	$(MAKE) launch-prepare-test
@@ -532,3 +532,10 @@ endif
 
 clean:
 	rm -rf $(BUILD_DIR)
+
+$(BUILD_DIR)/audio_output_test$(EXEEXT): audio_output_test.c n64_runtime_media_stream.c ../runtimes/gb/src/server/audio_player.c $(GB_RUNTIME_FIXED_HOST_PRODUCT_HEADERS) ../runtimes/common/audio_volume.h $(SAMEBOY_LIB) | $(BUILD_DIR)
+	$(CC) $(CFLAGS) $(SDL_CFLAGS) -std=gnu11 -I../runtimes/gb/src/common -I../runtimes/gb/third_party/SameBoy/Core -Wno-multichar -o $@ audio_output_test.c $(filter-out integral_gb_runtime_fixed_host.c n64_runtime_media_stream.c,$(GB_RUNTIME_FIXED_HOST_PRODUCT_SOURCES)) $(SAMEBOY_LIB) -lm $(SDL_LIBS) $(PLATFORM_LIBS)
+
+.PHONY: audio-output-test
+audio-output-test: $(BUILD_DIR)/audio_output_test$(EXEEXT)
+	SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy ./$(BUILD_DIR)/audio_output_test$(EXEEXT)

@@ -1,6 +1,7 @@
 /* SPDX-FileCopyrightText: 2026 yuska (GitHub: @yuska1114) */
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include "n64_runtime_media_stream.h"
+#include "../runtimes/common/audio_volume.h"
 #include "../runtimes/common/screenshot.h"
 #include "../runtimes/common/window_focus.h"
 
@@ -169,6 +170,7 @@ struct IntegralN64RuntimeMediaStream {
     bool texture_dirty;
     SDL_AudioDeviceID audio_device;
     unsigned audio_rate;
+    unsigned audio_volume;
     IntegralAudioJitter jitter;
     bool remote_control_ready;
     uint8_t remote_control_type;
@@ -616,12 +618,19 @@ static void stop_decode_worker(IntegralN64RuntimeMediaStream *stream)
     SDL_UnlockMutex(stream->decode_mutex);
 }
 
+void integral_n64_runtime_media_stream_set_audio_volume(IntegralN64RuntimeMediaStream *stream,
+                                                       unsigned percent)
+{
+    if (stream) stream->audio_volume = percent <= 100u ? percent : 100u;
+}
+
 IntegralN64RuntimeMediaStream *integral_n64_runtime_media_stream_create(
     SDL_Window *parent_window,
     SDL_Renderer *renderer)
 {
     IntegralN64RuntimeMediaStream *stream = calloc(1, sizeof(*stream));
     if (!stream) return NULL;
+    stream->audio_volume = integral_audio_volume_from_environment();
     stream->parent_window = parent_window;
     stream->renderer = renderer;
     stream->rgb = malloc(RGB_CAPACITY);
@@ -1168,6 +1177,7 @@ static int play_audio_payload(IntegralN64RuntimeMediaStream *stream,
         SDL_ClearQueuedAudio(stream->audio_device);
         stream->metrics.audio_queue_clears++;
     }
+    integral_audio_volume_s16(pcm, (size_t)frame_count * 2u, stream->audio_volume);
     int result = SDL_QueueAudio(stream->audio_device, pcm, pcm_bytes);
     free(pcm);
     if (result != 0) { set_error(error_out, error_out_size, SDL_GetError()); return -1; }

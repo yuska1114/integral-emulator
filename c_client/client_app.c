@@ -723,6 +723,7 @@ static void enter_options(AppState *state)
     state->ui.options_selected = 0u;
     state->ui.options_ir_off_delay_ticks = integral_config_ir_off_delay(state->config_path);
     state->ui.options_sgb_enabled = integral_config_sgb_enabled(state->config_path) != 0;
+    state->ui.options_audio_volume = integral_config_audio_volume(state->config_path);
     copy_text(state->login.status, sizeof(state->login.status), "OPTIONS");
 }
 
@@ -782,6 +783,21 @@ static void toggle_sgb_option(AppState *state)
 }
 
 
+static void adjust_volume_option(AppState *state, int delta)
+{
+    unsigned current = state->ui.options_audio_volume;
+    unsigned next = delta > 0 ? (current / 5u + 1u) * 5u :
+                              (current ? (current - 1u) / 5u * 5u : 0u);
+    if (next > 100u) next = 100u;
+    if (integral_config_save_audio_volume(state->config_path, next) != 0) {
+        copy_text(state->login.status, sizeof(state->login.status), "VOLUME SAVE FAILED");
+        return;
+    }
+    state->ui.options_audio_volume = next;
+    snprintf(state->login.status, sizeof(state->login.status),
+             "VOLUME %u%% - NEXT GAME START", next);
+}
+
 void handle_options_key(AppState *state, const SDL_KeyboardEvent *key)
 {
     if (key->repeat) return;
@@ -805,6 +821,9 @@ void handle_options_key(AppState *state, const SDL_KeyboardEvent *key)
             else if (state->ui.options_selected == 1u) {
                 toggle_sgb_option(state);
             }
+            else if (state->ui.options_selected == 2u) {
+                adjust_volume_option(state, -1);
+            }
             break;
         case SDLK_RIGHT:
             if (state->ui.options_selected == 0u) {
@@ -812,6 +831,9 @@ void handle_options_key(AppState *state, const SDL_KeyboardEvent *key)
             }
             else if (state->ui.options_selected == 1u) {
                 toggle_sgb_option(state);
+            }
+            else if (state->ui.options_selected == 2u) {
+                adjust_volume_option(state, 1);
             }
             break;
         case SDLK_RETURN:

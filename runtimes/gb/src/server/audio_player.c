@@ -1,6 +1,7 @@
 /* SPDX-FileCopyrightText: 2026 yuska (GitHub: @yuska1114) */
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include "audio_player.h"
+#include "../../../common/audio_volume.h"
 
 #include <SDL.h>
 #include <stdio.h>
@@ -16,6 +17,8 @@ struct IntegralGBRuntimeAudioPlayer {
     unsigned frames_queued;
     unsigned queue_resets;
     unsigned queue_timeouts;
+    unsigned volume;
+    int16_t local_samples[INTEGRAL_GB_RUNTIME_AUDIO_MAX_FRAMES * INTEGRAL_GB_RUNTIME_AUDIO_CHANNELS];
 };
 
 int integral_gb_runtime_audio_player_open(IntegralGBRuntimeAudioPlayer **player_out, unsigned max_queue_ms,
@@ -51,6 +54,7 @@ int integral_gb_runtime_audio_player_open(IntegralGBRuntimeAudioPlayer **player_
         return -1;
     }
 
+    player->volume = integral_audio_volume_from_environment();
     player->max_queue_bytes = (uint64_t)max_queue_ms *
                               INTEGRAL_GB_RUNTIME_AUDIO_SAMPLE_RATE *
                               INTEGRAL_GB_RUNTIME_AUDIO_BYTES_PER_FRAME / 1000u;
@@ -93,9 +97,29 @@ static void queue_samples(IntegralGBRuntimeAudioPlayer *player, const int16_t *s
         }
     }
 
-    if (SDL_QueueAudio(player->device, samples, bytes) != 0) {
-        fprintf(stderr, "SDL_QueueAudio failed: %s\n", SDL_GetError());
-        return;
+    if (player->volume == 100u) {
+        if (SDL_QueueAudio(player->device, samples, bytes) != 0) {
+            fprintf(stderr, "SDL_QueueAudio failed: %s\n", SDL_GetError());
+            return;
+        }
+    }
+    else {
+        unsigned remaining = frames;
+        const int16_t *source = samples;
+        while (remaining) {
+            unsigned chunk = remaining > INTEGRAL_GB_RUNTIME_AUDIO_MAX_FRAMES ?
+                             INTEGRAL_GB_RUNTIME_AUDIO_MAX_FRAMES : remaining;
+            unsigned count = chunk * INTEGRAL_GB_RUNTIME_AUDIO_CHANNELS;
+            memcpy(player->local_samples, source, count * sizeof(*source));
+            integral_audio_volume_s16(player->local_samples, count, player->volume);
+            if (SDL_QueueAudio(player->device, player->local_samples,
+                               count * sizeof(*source)) != 0) {
+                fprintf(stderr, "SDL_QueueAudio failed: %s\n", SDL_GetError());
+                return;
+            }
+            source += count;
+            remaining -= chunk;
+        }
     }
     player->packets_queued++;
     player->frames_queued += frames;

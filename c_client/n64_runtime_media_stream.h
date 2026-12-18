@@ -64,6 +64,9 @@ typedef struct IntegralN64RuntimeMediaMetrics {
 IntegralN64RuntimeMediaStream *integral_n64_runtime_media_stream_create(
     SDL_Window *parent_window,
     SDL_Renderer *renderer);
+/* Snapshot before starting playback; independent from Host capture/relay audio. */
+void integral_n64_runtime_media_stream_set_audio_volume(IntegralN64RuntimeMediaStream *stream,
+                                                       unsigned percent);
 void integral_n64_runtime_media_stream_set_window_title(IntegralN64RuntimeMediaStream *stream,
                                                  const char *title);
 /* Sets the decoded-video window's initial scale before the first frame. Zero

@@ -1,6 +1,7 @@
 /* SPDX-FileCopyrightText: 2026 yuska (GitHub: @yuska1114) */
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include "media_relay_client.h"
+#include "../runtimes/common/audio_volume.h"
 #include "../runtimes/common/screenshot.h"
 #include "../runtimes/common/window_focus.h"
 #include "n64_runtime_media_stream.h"
@@ -803,6 +804,7 @@ static int run_host(const Options *options, IntegralMediaRelayConnection **conne
     }
     SDL_AudioSpec audio_spec = {.freq = INTEGRAL_GB_RUNTIME_AUDIO_SAMPLE_RATE, .format = AUDIO_S16SYS,
                                 .channels = 2, .samples = 1024};
+    const unsigned local_volume = integral_audio_volume_from_environment();
     SDL_AudioDeviceID local_audio = SDL_OpenAudioDevice(NULL, 0, &audio_spec, NULL, 0);
     if (local_audio) SDL_PauseAudioDevice(local_audio, 0);
     uint8_t rgb[GB_WIDTH * GB_HEIGHT * 3u];
@@ -967,7 +969,10 @@ static int run_host(const Options *options, IntegralMediaRelayConnection **conne
         }
         unsigned local_frames = integral_gb_runtime_slot_drain_audio(
             &runtime.engine.a, pcm, INTEGRAL_GB_RUNTIME_AUDIO_MAX_FRAMES);
-        if (local_audio && local_frames) SDL_QueueAudio(local_audio, pcm, local_frames * 4u);
+        if (local_audio && local_frames) {
+            integral_audio_volume_s16(pcm, (size_t)local_frames * 2u, local_volume);
+            SDL_QueueAudio(local_audio, pcm, local_frames * 4u);
+        }
         if (local_audio && SDL_GetQueuedAudioSize(local_audio) > INTEGRAL_GB_RUNTIME_AUDIO_SAMPLE_RATE * 4u / 5u) {
             SDL_ClearQueuedAudio(local_audio);
         }

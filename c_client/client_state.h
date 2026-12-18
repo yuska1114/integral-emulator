@@ -19,6 +19,7 @@ typedef struct {
     unsigned settings_selected;
     unsigned options_selected;
     unsigned options_ir_off_delay_ticks;
+    unsigned options_audio_volume;
     bool options_sgb_enabled;
     bool game_input_active;
     bool client_alias_held[INTEGRAL_CLIENT_ALIAS_KEYS];

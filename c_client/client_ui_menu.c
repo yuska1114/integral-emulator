@@ -95,7 +95,7 @@ void integral_client_ui_draw_settings(SDL_Renderer *renderer, const IntegralClie
 void integral_client_ui_draw_options(SDL_Renderer *renderer,
                                      const IntegralClientMenuView *view,
                                      unsigned ir_off_delay_ticks,
-                                     int sgb_enabled)
+                                     int sgb_enabled, unsigned volume)
 {
     SDL_SetRenderDrawColor(renderer, 20, 24, 28, 255);
     SDL_RenderClear(renderer);
@@ -106,14 +106,18 @@ void integral_client_ui_draw_options(SDL_Renderer *renderer,
     SDL_Color muted = {112, 122, 130, 255};
     char ir_delay_value[24];
     snprintf(ir_delay_value, sizeof(ir_delay_value), "<%u> tick", ir_off_delay_ticks);
+    char volume_value[24];
+    snprintf(volume_value, sizeof(volume_value), "<%u%%>", volume);
     const char *labels[INTEGRAL_OPTIONS_ROWS] = {
         "IR RELEASE DELAY",
         "SGB",
+        "VOLUME",
         "BACK",
     };
     const char *values[INTEGRAL_OPTIONS_ROWS] = {
         ir_delay_value,
         sgb_enabled ? "<ENABLE>" : "<DISABLE>",
+        volume_value,
         "",
     };
 

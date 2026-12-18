@@ -561,6 +561,9 @@ static bool request_n64_runtime_media_session(IntegralRoomContext *state)
     char error[160];
     char previous_session[sizeof(state->n64.n64_runtime_media_session_id)];
     copy_text(previous_session, sizeof(previous_session), state->n64.n64_runtime_media_session_id);
+    if (!state->n64.n64_runtime_media_reconnect_deadline)
+        integral_n64_runtime_media_stream_set_audio_volume(state->n64.n64_runtime_media_stream,
+                                                         integral_config_audio_volume(state->config_path));
     if (previous_session[0]) {
         IntegralApiHeartbeatStatus lifecycle;
         if (integral_api_n64_media_state(state->login->server, state->login->token,
@@ -1828,6 +1831,10 @@ static bool remove_retired_n64_transfer_files(IntegralRoomContext *state)
 
 static bool start_n64_room_host_n64_runtime(IntegralRoomContext *state)
 {
+    if (integral_config_apply_audio_volume(state->config_path) != 0) {
+        copy_text(state->login->status, sizeof(state->login->status), "VOLUME APPLY FAILED");
+        return false;
+    }
     char rtc_anchor[64], rtc_error[160];
     if (integral_api_get_rtc_clock(state->login->server, rtc_anchor, sizeof(rtc_anchor), rtc_error, sizeof(rtc_error)) ||
         !integral_rtc_set_process_anchor(rtc_anchor)) {

@@ -259,8 +259,14 @@
         {
           "license": "GPL-2.0-or-later",
           "order": 3,
+          "path": "runtimes/n64/patches/mupen64plus-audio-sdl-local-volume.patch",
+          "sha256": "ad324beb370fdb2ac18ba47d22852699f54faa33d6db6d9bc762d83190ab0a17"
+        },
+        {
+          "license": "GPL-2.0-or-later",
+          "order": 4,
           "path": "runtimes/n64/patches/mupen64plus-audio-sdl-integral-change-notices.patch",
-          "sha256": "783c2b7745754ac90a78b47e5d2c1642874f54e58f23221df870eed887050639"
+          "sha256": "e6466511f4cf92a003905c3ac33318a83736733f1fa7aac748a6b7f6845408d0"
         }
       ],
       "component": "mupen64plus-audio-sdl",

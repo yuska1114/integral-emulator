@@ -84,6 +84,9 @@ build_make_component()
         apply_patch_once "$component_build" \
             "$project_root/patches/mupen64plus-audio-sdl-core-pacing.patch"
         apply_patch_once "$component_build" \
+            "$project_root/patches/mupen64plus-audio-sdl-local-volume.patch"
+        cp "$project_root/../common/audio_volume.h" "$component_build/src/integral_audio_volume.h"
+        apply_patch_once "$component_build" \
             "$project_root/patches/mupen64plus-audio-sdl-integral-change-notices.patch"
     fi
     make -C "$component_build/projects/unix" -j"$jobs" \
