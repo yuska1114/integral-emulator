@@ -7,7 +7,7 @@
   <meta name="theme-color" content="#14181c">
   <meta name="integral-api-base" content="../">
   <meta name="integral-room-gateway" content="/gb-room-relay">
-  <meta name="integral-pwa-version" content="0.2.4">
+  <meta name="integral-pwa-version" content="0.2.5">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <title>INTEGRAL EMULATOR</title>
   <link rel="manifest" href="./manifest.json">
@@ -101,19 +101,29 @@
     <section id="settings-screen" class="screen" hidden>
       <label>VOLUME<input id="volume" type="range" min="0" max="1" step="0.05" value="0.7"></label>
       <label>DISPLAY<select id="display-mode"><option value="pixelated">PIXEL</option><option value="auto">SMOOTH</option></select></label>
-      <button id="edit-layout">GB BUTTON LAYOUT</button>
+      <div class="settings-button-row">
+        <button id="edit-layout">GB BUTTON LAYOUT</button>
+        <button id="edit-n64-layout">N64 BUTTON LAYOUT</button>
+      </div>
       <p class="help">ドラッグで位置、スライダーで大きさを編集できます。縦画面と横画面は別々に記憶します。</p>
-      <button id="gb-key-config" data-screen="keys">GB KEY CONFIG</button>
+      <div class="settings-button-row">
+        <button id="gb-key-config" data-screen="keys">GB KEY CONFIG</button>
+        <button id="n64-key-config" data-screen="n64-keys">N64 KEY CONFIG</button>
+      </div>
       <label>SGB MODE<select id="sgb-mode"><option value="enable">ON</option><option value="disable">OFF</option></select></label>
       <label>IR RELEASE DELAY<input id="ir-release-delay" type="number" inputmode="numeric" min="0" max="256" step="1" value="32"></label>
       <p class="help">0〜256 tick（8 MHz）、初期値32。SGB／IR設定は次回起動時に反映します。ROOMではHost側の設定を使用します。</p>
       <p class="help">標準マッピングの外部ゲームパッドに対応します。ゲーム画面でボタンを押して接続してください。</p>
-      <div class="settings-update-row"><button id="update-app">アプリを最新版に更新</button><span id="pwa-version" aria-label="PWAバージョン">0.2.4</span></div>
+      <div class="settings-update-row"><button id="update-app">アプリを最新版に更新</button><span id="pwa-version" aria-label="PWAバージョン">0.2.5</span></div>
       <button data-screen="main" class="quiet">BACK</button>
     </section>
     <section id="keys-screen" class="screen" hidden>
       <div id="key-settings"></div>
       <button data-screen="settings" class="quiet">BACK</button>
+    </section>
+    <section id="n64-keys-screen" class="screen" hidden>
+      <div id="n64-key-settings"></div>
+      <button id="n64-keys-reset">RESET</button><button data-screen="settings" class="quiet">BACK</button>
     </section>
     <section id="screenshots-screen" class="screen" hidden>
       <div id="screenshots"></div><button data-screen="main" class="quiet">BACK</button>
@@ -134,9 +144,9 @@
       </div>
       <div id="n64-controls" class="n64-controls" aria-label="N64タッチコントローラー" hidden>
         <div class="n64-shoulders"><button data-n64-button="L" aria-label="L">L</button><button data-n64-button="Z" aria-label="Z">Z</button><button data-n64-button="START" aria-label="START">START</button><button data-n64-button="R" aria-label="R">R</button></div>
-        <div class="n64-dpad"><button data-n64-button="UP" aria-label="十字上">UP</button><button data-n64-button="LEFT" aria-label="十字左">LEFT</button><button data-n64-button="RIGHT" aria-label="十字右">RIGHT</button><button data-n64-button="DOWN" aria-label="十字下">DOWN</button></div>
+        <div class="dpad n64-dpad" data-n64-pad="dpad"><button data-n64-button="UP" aria-label="十字上">UP</button><button data-n64-button="LEFT" aria-label="十字左">LEFT</button><button data-n64-button="RIGHT" aria-label="十字右">RIGHT</button><button data-n64-button="DOWN" aria-label="十字下">DOWN</button></div>
         <div class="n64-stick" data-n64-stick role="group" aria-label="アナログスティック"><span></span></div>
-        <div class="n64-cbuttons"><button data-n64-button="CUP" aria-label="C上">CUP</button><button data-n64-button="CLEFT" aria-label="C左">CLEFT</button><button data-n64-button="CRIGHT" aria-label="C右">CRIGHT</button><button data-n64-button="CDOWN" aria-label="C下">CDOWN</button></div>
+        <div class="dpad n64-cbuttons" data-n64-pad="cbuttons"><button data-n64-button="CUP" aria-label="C上">CUP</button><button data-n64-button="CLEFT" aria-label="C左">CLEFT</button><button data-n64-button="CRIGHT" aria-label="C右">CRIGHT</button><button data-n64-button="CDOWN" aria-label="C下">CDOWN</button></div>
         <div class="n64-ab"><button data-n64-button="B" aria-label="B">B</button><button data-n64-button="A" aria-label="A">A</button></div>
       </div>
     </section>

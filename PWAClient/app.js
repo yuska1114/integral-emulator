@@ -10,7 +10,8 @@ import {Controller, DEFAULT_KEYS, KEY_NAMES} from "./controller.js";
 import {ButtonLayout, normalizeLayout} from "./layout.js";
 import {mountRoomUI} from "./room-ui.js";
 import {N64Emulator} from "./n64-emulator.js";
-import {N64Controller} from "./n64-controller.js";
+import {N64Controller, N64_KEY_ACTIONS, N64_DEFAULT_KEYS, normalizeN64Keys} from "./n64-controller.js";
+import {N64_LAYOUT_PROFILE} from "./n64-layout.js";
 
 const $ = selector => document.querySelector(selector);
 const pwaVersion = document.querySelector('meta[name="integral-pwa-version"]').content;
@@ -26,7 +27,7 @@ let screen = "login", fileAction = null;
 let resumeAfterMenu = false;
 let gameHasError = false;
 let resumePending = false;
-const DEFAULT_SETTINGS = {volume: 0.7, display: "pixelated", keys: DEFAULT_KEYS, ...gbRuntimeOptions()};
+const DEFAULT_SETTINGS = {volume: 0.7, display: "pixelated", keys: DEFAULT_KEYS, n64Keys: N64_DEFAULT_KEYS, ...gbRuntimeOptions()};
 let settings = structuredClone(DEFAULT_SETTINGS);
 let operations = Promise.resolve();
 const controller = new Controller($("#touch-controls"), () => Boolean(run && run.kind!=="n64" && emulator.running && !$("#game-menu").open));
@@ -37,6 +38,10 @@ const gbEmulator = new Emulator($("#display"), () => controller.mask(), error =>
 let emulator = gbEmulator;
 const n64Emulator = new N64Emulator($("#game-screen .game-display"), error=>perform(()=>{throw error;}));
 const n64Controller = new N64Controller($("#n64-controls"),(player,id,value)=>n64Emulator.input(player,id,value));
+const n64Layout = new ButtonLayout($("#n64-controls"), () => settings.n64Layouts, async layouts => {
+  settings.n64Layouts = layouts;
+  await saveSettings();
+}, N64_LAYOUT_PROFILE);
 n64Emulator.clock = () => server.clock.nowUS();
 function clearControls(){controller.clear();n64Controller.clear();}
 const mobileEmulator = new MobileEmulator($("#display"), () => controller.mask(), error => perform(() => {throw error;}));
@@ -46,7 +51,7 @@ for (const core of [gbEmulator,mobileEmulator]) {
   core.onGeometry = () => {layout.apply();updateResumeOverlay();};
   core.onStateChange = updateResumeOverlay;
 }
-n64Emulator.onGeometry=updateResumeOverlay;
+n64Emulator.onGeometry = () => { n64Layout.apply(); updateResumeOverlay(); };
 n64Emulator.onStateChange=updateResumeOverlay;
 const mobileSessions = () => new MobileSessions(server,storage,scope);
 let mobileScenarios = [];
@@ -117,7 +122,7 @@ function show(name) {
   if (name !== "login" && !user) return;
   if (user?.must_change_password && name !== "password") name = "password";
   for (const element of document.querySelectorAll(".screen")) element.hidden = element.id !== `${name}-screen`;
-  const titles = {login: "LOGIN", password: "CHANGE PASSWORD", main: "MAIN MENU", play: "PLAY GAME", gb: "GB MODE", n64:"N64 MODE", mobile: "MOBILE MODE", rom: "ROM REGISTER", settings: "SETTINGS", keys: "GB KEY CONFIG", screenshots: "SCREENSHOTS", "room-create":"CREATE ROOM", "room-join":"JOIN ROOM", room:"LINK CABLE ROOM", "room-game":"GB ROOM", game:run?.kind==="n64"?"N64 MODE": run?.record.mobile ? "MOBILE MODE" : `GB MODE · ${run?.slots.length || 1} SLOT`};
+  const titles = {login: "LOGIN", password: "CHANGE PASSWORD", main: "MAIN MENU", play: "PLAY GAME", gb: "GB MODE", n64:"N64 MODE", mobile: "MOBILE MODE", rom: "ROM REGISTER", settings: "SETTINGS", keys: "GB KEY CONFIG", "n64-keys": "N64 KEY CONFIG", screenshots: "SCREENSHOTS", "room-create":"CREATE ROOM", "room-join":"JOIN ROOM", room:"LINK CABLE ROOM", "room-game":"GB ROOM", game:run?.kind==="n64"?"N64 MODE": run?.record.mobile ? "MOBILE MODE" : `GB MODE · ${run?.slots.length || 1} SLOT`};
   $("#screen-title").textContent = titles[name];
   if (["room-create", "room-join", "room"].includes(name)) message("");
   screen = name;
@@ -132,7 +137,7 @@ function show(name) {
   if (name === "game") {
     $("#game-recovery").append($("#recovery"));
     window.scrollTo(0, 0);
-    layout.apply();
+    (n64 ? n64Layout : layout).apply();
     emulator.fitDisplay();
   } else {
     $("#game-menu").close();
@@ -140,7 +145,9 @@ function show(name) {
     $("#recovery-home").append($("#recovery"));
   }
   controller.capture = null;
+  n64Controller.capture = null;
   if (name === "keys") renderKeys();
+  if (name === "n64-keys") renderN64Keys();
   updateResumeOverlay();
   document.querySelector(`#${name}-screen button:not(:disabled)`)?.focus({preventScroll: true});
 }
@@ -318,6 +325,7 @@ async function enterSession(identity) {
   settings = structuredClone({...DEFAULT_SETTINGS, ...saved?.value, ...gbRuntimeOptions(saved?.value)});
   controller.keys = DEFAULT_KEYS.map((key, index) => settings.keys[index] || key);
   settings.keys = [...controller.keys];
+  settings.n64Keys = n64Controller.setKeys(settings.n64Keys);
   $("#identity").textContent = `ID ${user.username} · ${identity.server.id}`;
   $("#volume").value = settings.volume;
   $("#display-mode").value = settings.display;
@@ -646,6 +654,47 @@ function renderKeys() {
     $("#key-settings").append(row);
   });
 }
+function renderN64Keys() {
+  const rows = $("#n64-key-settings");
+  rows.replaceChildren();
+  const names = {
+    UP: "DPAD UP", DOWN: "DPAD DOWN", LEFT: "DPAD LEFT", RIGHT: "DPAD RIGHT",
+    CUP: "C UP", CDOWN: "C DOWN", CLEFT: "C LEFT", CRIGHT: "C RIGHT",
+  };
+  for (const action of N64_KEY_ACTIONS) {
+    const row = document.createElement("div");
+    row.className = "key-row";
+    const label = document.createElement("span");
+    label.textContent = names[action] || action.replace("_", " ");
+    const change = button(settings.n64Keys[action], () => {
+      for (const item of rows.querySelectorAll("button")) item.textContent = settings.n64Keys[item.dataset.action];
+      change.textContent = "PRESS A KEY";
+      message("");
+      n64Controller.capture = code => perform(async () => {
+        try {
+          if (!code) return;
+          const proposed = normalizeN64Keys({...settings.n64Keys, [action]: code});
+          if (Object.entries(settings.n64Keys).some(([key, value]) => key !== action && value === code)) {
+            message("そのキーは別のN64ボタンに割り当てられています。", true);
+            return;
+          }
+          if (proposed[action] !== code) {
+            message("このキーは割り当てられません。", true);
+            return;
+          }
+          settings.n64Keys = n64Controller.setKeys(proposed);
+          await saveSettings();
+          message("N64キー設定を保存しました。");
+        } finally {
+          renderN64Keys();
+        }
+      });
+    });
+    change.dataset.action = action;
+    row.append(label, change);
+    rows.append(row);
+  }
+}
 async function saveSettings() {
   await storage.put("settings", {key: scope, scope, value: settings});
 }
@@ -816,6 +865,13 @@ $("#save-game").onclick = () => perform(async () => {
   message("SAVをサーバーに保存しました。");
 });
 $("#edit-layout").onclick = () => layout.open();
+$("#edit-n64-layout").onclick = () => n64Layout.open();
+$("#n64-keys-reset").onclick = () => perform(async () => {
+  n64Controller.capture = null;
+  settings.n64Keys = n64Controller.setKeys(N64_DEFAULT_KEYS);
+  await saveSettings();
+  renderN64Keys();
+});
 $("#volume").oninput = () => {
   settings.volume = Number($("#volume").value);
   if (emulator.gain) emulator.gain.gain.value = settings.volume;
@@ -915,13 +971,13 @@ $("#logout").onclick = () => perform(async () => {
 });
 document.addEventListener("keydown", event => {
   if (applicationUpdating || $("#layout-editor").open) return;
-  if (event.code !== "Escape" || event.target.closest("input, select") || controller.capture) return;
+  if (event.code !== "Escape" || event.target.closest("input, select") || controller.capture || n64Controller.capture) return;
   if(screen === "room-game") {event.preventDefault();if(!$("#room-game-menu").open)$("#room-menu-open").click();return;}
   if (screen === "game") {
     if (!$("#game-menu").open) { event.preventDefault(); openGameMenu(); perform(() => checkpoint(true)); }
     return;
   }
-  const parent = {play: "main", gb: "play", mobile: "play", rom: "main", settings: "main", keys: "settings", screenshots: "main"}[screen];
+  const parent = {play: "main", gb: "play", mobile: "play", rom: "main", settings: "main", keys: "settings", "n64-keys": "settings", screenshots: "main"}[screen];
   if (parent) { event.preventDefault(); show(parent); }
 });
 for (const name of ["contextmenu", "selectstart", "dragstart"]) {
@@ -947,6 +1003,7 @@ function updateViewport() {
   style.setProperty("--game-top", `${viewport?.offsetTop || 0}px`);
   style.setProperty("--game-left", `${viewport?.offsetLeft || 0}px`);
   layout.apply();
+  n64Layout.apply();
   emulator.fitDisplay();
 }
 window.addEventListener("resize", updateViewport);

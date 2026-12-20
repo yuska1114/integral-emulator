@@ -46,19 +46,14 @@ export function objectGeometry(object, value, width, height, orientation) {
   return {x:clamp(value.x*width/100,0,Math.max(0,width-w*factor)),y:clamp(value.y*height/100,0,Math.max(0,height-h*factor)),w:w*factor,h:h*factor};
 }
 export class ButtonLayout {
-  constructor(surface, getLayouts, save) {
+  constructor(surface, getLayouts, save, profile={}) {
+    this.profile={id:"gb",title:"配置編集",objects:LAYOUT_OBJECTS,defaults:defaultLayout,normalize:normalizeLayout,surfaceSelector:".touch-controls",size:[160,144],getCanvas:()=>$("#display"),getDisplay:()=>$("#display"),element:(surface,object)=>object.id==="dpad"?surface.querySelector(".dpad"):surface.querySelector(`[data-key="${object.keys[0]}"]`),...profile};
     this.surface = surface; this.getLayouts = getLayouts; this.save = save;
     this.dialog = $("#layout-editor");
     this.headerActions = $("#layout-header-actions");this.heading = $("#layout-title");
-    $("#layout-button").onchange = () => this.select($("#layout-button").value);
-    $("#layout-toggle").onclick = () => this.toggleTools();
-    $("#layout-reset").onclick = () => { this.draft[this.orientation] = defaultLayout(this.orientation); this.select(this.selected); };
-    $("#layout-cancel").onclick = () => this.dialog.close();
-    $("#layout-save").onclick = async () => {
-      try { await save(structuredClone(this.draft)); this.apply(); this.dialog.close(); }
-      catch (error) { $("#layout-message").textContent = `保存できませんでした。${error.message}`;this.toggleTools(true); }
-    };
     this.dialog.addEventListener("close", () => {
+      if(!this.active)return;this.active=false;
+      this.dialog.prepend(this.heading,this.headerActions);$("#layout-scene").replaceChildren();this.previewFrame=this.previewSurface=this.previewCanvas=null;
       document.documentElement.classList.remove("editing-layout");
       document.querySelector('meta[name="viewport"]').content = this.previousViewport;
     });
@@ -66,13 +61,24 @@ export class ButtonLayout {
     window.addEventListener("resize", () => this.refreshPreview());
     window.visualViewport?.addEventListener("resize", () => this.refreshPreview());
   }
+  bindControls(){
+    $("#layout-button").onchange = () => this.select($("#layout-button").value);
+    $("#layout-toggle").onclick = () => this.toggleTools();
+    $("#layout-reset").onclick = () => { this.draft[this.orientation] = this.profile.defaults(this.orientation); this.select(this.selected); };
+    $("#layout-cancel").onclick = () => this.dialog.close();
+    $("#layout-save").onclick = async () => {
+      try { await this.save(structuredClone(this.draft)); this.apply(); this.dialog.close(); }
+      catch (error) { $("#layout-message").textContent = `保存できませんでした。${error.message}`;this.toggleTools(true); }
+    };
+  }
   get orientation() { return this.mode; }
   currentOrientation() { return matchMedia("(orientation: landscape)").matches ? "landscape" : "portrait"; }
   place(frame,surface,canvas,layout,orientation) {
+    if(this.profile.place)return this.profile.place(frame,surface,canvas,layout,orientation);
     const bounds = controlBounds(frame,canvas,orientation);
     if (!bounds) return;
     placeBox(surface,bounds);
-    for (const object of LAYOUT_OBJECTS) {
+    for (const object of this.profile.objects) {
       const box = objectGeometry(object,layout.objects[object.id],bounds.w,bounds.h,orientation);
       if (object.id === "dpad") {
         placeBox(surface.querySelector(".dpad"),box);
@@ -84,21 +90,23 @@ export class ButtonLayout {
     }
   }
   apply() {
-    const orientation = this.currentOrientation();
-    this.place($("#game-screen"),this.surface,$("#display"),normalizeLayout(this.getLayouts()?.[orientation],orientation),orientation);
+    const orientation = this.currentOrientation(),display=this.profile.getDisplay();
+    if(this.surface.hidden||!display)return;
+    this.place($("#game-screen"),this.surface,display,this.profile.normalize(this.getLayouts()?.[orientation],orientation),orientation);
   }
   toggleTools(open = $("#layout-tools").hidden) {
     $("#layout-tools").hidden = !open;
     $("#layout-toggle").setAttribute("aria-expanded",String(open));
   }
   open() {
-    this.draft = Object.fromEntries(["portrait","landscape"].map(mode=>[mode,normalizeLayout(this.getLayouts()?.[mode],mode)]));
+    if(this.dialog.open)return;this.active=true;this.bindControls();this.heading.textContent=this.profile.title;
+    this.draft = Object.fromEntries(["portrait","landscape"].map(mode=>[mode,this.profile.normalize(this.getLayouts()?.[mode],mode)]));
     this.selected = "a";this.mode = this.currentOrientation();
     this.previousViewport = document.querySelector('meta[name="viewport"]').content;
     document.querySelector('meta[name="viewport"]').content = "width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1,user-scalable=no";
     document.documentElement.classList.add("editing-layout");
     $("#layout-message").textContent = "";
-    $("#layout-button").replaceChildren(...LAYOUT_OBJECTS.map(object=>new Option(object.name,object.id)));
+    $("#layout-button").replaceChildren(...this.profile.objects.map(object=>new Option(object.name,object.id)));
     this.buildScene();this.toggleTools(false);
     this.dialog.showModal();this.refreshPreview();this.select(this.selected);
   }
@@ -109,14 +117,22 @@ export class ButtonLayout {
     clone.id = "layout-stage";
     const header = clone.querySelector(".game-header");
     header.setAttribute("aria-label","配置編集");header.replaceChildren(this.heading,this.headerActions);
+    // Never insert a cloned runtime iframe: it would start a second WASM instance.
+    for(const iframe of clone.querySelectorAll("iframe"))iframe.remove();
+    for(const overlay of clone.querySelectorAll(".resume-overlay,.n64-recovery-status"))overlay.remove();
+    clone.classList.toggle("n64-game",this.profile.id==="n64");
+    clone.querySelector(".touch-controls").hidden=this.profile.id!=="gb";
+    clone.querySelector(".n64-controls").hidden=this.profile.id!=="n64";
+    this.previewCanvas=clone.querySelector("canvas");this.previewCanvas.hidden=false;
+    const canvas=this.profile.getCanvas();
+    [this.previewCanvas.width,this.previewCanvas.height]=this.profile.id==="gb"&&canvas?[canvas.width,canvas.height]:this.profile.size;
+    if(canvas)try{this.previewCanvas.getContext("2d").drawImage(canvas,0,0,this.previewCanvas.width,this.previewCanvas.height);}catch{}
     $("#layout-scene").replaceChildren(clone);
-    this.previewFrame = clone;this.previewSurface = clone.querySelector(".touch-controls");this.previewSurface.id = "layout-preview";
-    this.previewCanvas = clone.querySelector("canvas");
-    this.previewCanvas.getContext("2d").drawImage($("#display"),0,0);
-    for (const object of LAYOUT_OBJECTS) {
-      const element = object.id === "dpad" ? clone.querySelector(".dpad") : clone.querySelector(`[data-key="${object.keys[0]}"]`);
+    this.previewFrame = clone;this.previewSurface = clone.querySelector(this.profile.surfaceSelector);this.previewSurface.id = "layout-preview";
+    for (const object of this.profile.objects) {
+      const element = this.profile.element(this.previewSurface,object);
       element.dataset.object = object.id;element.setAttribute("aria-label",object.name);
-      if (object.id === "dpad") { element.setAttribute("role","button");element.tabIndex = 0; }
+      if (["dpad","cbuttons","stick"].includes(object.id)) { element.setAttribute("role","button");element.tabIndex = 0; }
       let drag;
       element.onpointerdown = event => {
         if (drag) return;
@@ -139,7 +155,7 @@ export class ButtonLayout {
     }
   }
   refreshPreview() {
-    if (!this.dialog.open || !this.previewFrame) return;
+    if (!this.active || !this.dialog.open || !this.previewFrame) return;
     const changed = this.mode !== this.currentOrientation();this.mode = this.currentOrientation();
     fitGameCanvas(this.previewCanvas);
     this.placePreview();
@@ -159,7 +175,7 @@ export class ButtonLayout {
   fields() {
     const value = this.draft[this.orientation].objects[this.selected];
     const label = document.createElement("label"), input = document.createElement("input"), output = document.createElement("output");
-    const object = LAYOUT_OBJECTS.find(object=>object.id === this.selected), bounds = this.previewSurface.getBoundingClientRect();
+    const object = this.profile.objects.find(object=>object.id === this.selected), bounds = this.previewSurface.getBoundingClientRect();
     const base = objectGeometry(object,{x:0,y:0,scale:1},bounds.width,bounds.height,this.orientation);
     const maximum = Math.floor(Math.min(2,bounds.width/base.w,bounds.height/base.h)*20)*5;
     value.scale = Math.min(value.scale,maximum/100);

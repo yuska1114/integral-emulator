@@ -15,7 +15,7 @@ PWAの所有範囲は`PWAClient/`です。ブラウザー用資材、専用の`t
 
 ```text
 PWAClient/
-├── public-assets.json          # 公開する47資材の一覧
+├── public-assets.json          # 公開する48資材の一覧
 ├── runtime/source-files.json   # WASM用の共有ソースだけを列挙
 └── tools/
     ├── build_runtime.sh / build_host_runtime.sh / build_mobile_runtime.sh
@@ -63,7 +63,7 @@ python3 /home/yuska/integral-pwa/releases/next/pwa-release/deploy.py --manifest-
 
 ## PWAバージョン
 
-PWA資材管理のバージョンは`0.2.4`です。ログイン画面の「最新版に更新」またはSETTINGSの「アプリを最新版に更新」から、ログイン前後ともに更新できます。SETTINGSの更新ボタンの右側に、現在実行している版を表示します。Server/C Clientのバージョンとは独立しています。`server.js`が送る`client_version: 0.5.0-beta`は既存Serverとの互換性の申告なので、このPWA版番号には置き換えません。
+PWA資材管理のバージョンは`0.2.5`です。ログイン画面の「最新版に更新」またはSETTINGSの「アプリを最新版に更新」から、ログイン前後ともに更新できます。SETTINGSの更新ボタンの右側に、現在実行している版を表示します。Server/C Clientのバージョンとは独立しています。`server.js`が送る`client_version: 0.5.0-beta`は既存Serverとの互換性の申告なので、このPWA版番号には置き換えません。
 
 正本は`PWAClient/package.json`の`version`です。通常の更新では次を実行してパッチ番号を1ずつ上げます。マイナー更新はpackage.jsonで次のマイナー版の`.0`を指定して同期します。更新ボタンを押すたびに版番号を増やす仕様ではありません。
 
@@ -276,7 +276,7 @@ TRANSFER PAKを開くと1P〜4Pそれぞれへ登録済みGB / GBCのROM・SAV�
 
 エミュレーションは端末のブラウザーで実行します。Mupen64Plus-Next + GLideN64 + HLE、cached interpreter、WebGL2、640×480、描画バッファ保持あり、CopyColorFromRDRAM=Falseです。ParaLLElは使用しません。WASMはN64を開始したときだけ専用iframeへ読み込み、RESETではSAVを維持して新しいWASMで起動し直し、EXITではiframeと音声を破棄します。音声はSTART/RESUMEのタップで先に有効化します。
 
-タッチでは十字、スティック、A/B、C4方向、L/R/Z、STARTを使えます。キーボードはJ=A、K=B、Enter=START、Space=Z、Q=L、E=R、矢印=十字、WASD=スティック、U/I/O/L=C左/上/右/下です。ゲーム画面内へフォーカスした場合も同じ割り当てで、Escでゲームメニューを開けます。標準Gamepad APIは接続順に1〜4Pへ割り当て、左スティック・十字・A/B・L/R・左トリガー/Z・START・右スティック/Cに対応します。N64タッチ配置は縦横それぞれの固定配置で、GBの配置編集・キー設定は独立しています。
+タッチでは十字、スティック、A/B、C4方向、L/R/Z、STARTを使えます。キーボードはJ=A、K=B、Enter=START、Space=Z、Q=L、E=R、矢印=十字、WASD=スティック、U/I/O/L=C左/上/右/下です。ゲーム画面内へフォーカスした場合も同じ割り当てで、Escでゲームメニューを開けます。標準Gamepad APIは接続順に1〜4Pへ割り当て、左スティック・十字・A/B・L/R・左トリガー/Z・START・右スティック/Cに対応します。SETTINGSのN64 KEY CONFIGでは、デジタル14項目とスティック4方向を変更できます。N64 BUTTON LAYOUTでは、実際のゲーム画面と同じ範囲で9つのオブジェクトを移動・拡大縮小できます。十字キーとCボタンはそれぞれ1つのまとまりとして編集します。縦画面と横画面の配置、キー割り当てはアカウントごとに端末へ保存され、GBの設定とは独立しています。
 
 ゲームメニューからSCREENSHOT、RESET、SYNC SAV、EXITを操作します。カートリッジSAVとGB SAVは既存のrevision/hash/fencing検証・復旧ジャーナルを通してサーバーと同期します。libretroの結合`.srm`をそのまま送らず、Desktopと同じカートリッジ`.sav`と個別のGBバッテリーへ戻します。MBC3の48 byte RTC末尾を取り扱い、halt/carryと9 bitの日数を保持します。コントローラーパックはアカウント・N64登録SAVごとに端末へ保存します。別端末とのコントローラーパック共有は行いません。
 
