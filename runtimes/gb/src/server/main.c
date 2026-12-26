@@ -259,14 +259,14 @@ typedef struct LocalLinkRun {
     unsigned macro_events[2];
 } LocalLinkRun;
 
-static void publish_local_link_buttons(void *context, uint8_t slot1, uint8_t slot2, bool release_all)
+static void publish_local_link_buttons(void *context, uint8_t slot1, uint8_t slot2, bool clear_pending)
 {
     LocalLinkMailbox *mailbox = context;
     const uint8_t next[] = {slot1, slot2};
     SDL_LockMutex(mailbox->mutex);
     for (unsigned i = 0; i < 2; i++) {
         /* Latch a press that was released before the worker sampled it. */
-        if (release_all) mailbox->pressed[i] = 0;
+        if (clear_pending) mailbox->pressed[i] = 0;
         else mailbox->pressed[i] |= next[i] & (uint8_t)~mailbox->held[i];
         mailbox->held[i] = next[i];
     }

@@ -465,7 +465,7 @@ IntegralGBRuntimeVideoWindowPollResult integral_gb_runtime_video_window_poll(Int
                      event.window.event == SDL_WINDOWEVENT_HIDDEN) {
                 window->active = false;
                 window->reset_held = false;
-                integral_gb_runtime_input_router_release_all(input_router);
+                integral_gb_runtime_input_router_release_held_inputs(input_router);
             }
         }
         if (window->return_confirm) {
