@@ -293,18 +293,25 @@ int integral_config_confirm_reset(const char *path)
     return enabled;
 }
 
-static const char *launch_preset_names[] = {"gb.slot1", "gb.slot2", "mobile", "n64"};
+static const char *launch_preset_names[] = {
+    "gb.slot1", "gb.slot2", "mobile", "n64",
+    "n64.transfer.slot1", "n64.transfer.slot2", "n64.transfer.slot3", "n64.transfer.slot4",
+};
 
 int integral_config_load_launch_presets(const char *path, IntegralConfigLaunchPresets *presets)
 {
     memset(presets, 0, sizeof(*presets));
-    IntegralConfigRomSlot *slots[] = {&presets->gb[0], &presets->gb[1], &presets->mobile, &presets->n64};
+    IntegralConfigRomSlot *slots[] = {
+        &presets->gb[0], &presets->gb[1], &presets->mobile, &presets->n64,
+        &presets->n64_transfer[0], &presets->n64_transfer[1],
+        &presets->n64_transfer[2], &presets->n64_transfer[3],
+    };
     FILE *file = fopen(path, "r");
     if (!file) return errno == ENOENT ? 1 : -1;
     char line[4096];
     while (fgets(line, sizeof(line), file)) {
         strip_newline(line);
-        for (unsigned i = 0; i < 4; i++) {
+        for (size_t i = 0; i < sizeof(slots) / sizeof(slots[0]); i++) {
             IntegralConfigRomSlot *slot = slots[i];
             const char *names[] = {"rom_path", "rom_id", "save_id"};
             char *fields[] = {slot->rom_path, slot->rom_id, slot->save_id};
@@ -392,8 +399,12 @@ static int save_config_file(const char *path,
     fprintf(file, "sgb=%s\n", sgb_enabled ? "enable" : "disable");
     fprintf(file, "reset.confirm=%d\n", confirm_reset);
     fprintf(file, "audio.volume=%u\n", volume);
-    const IntegralConfigRomSlot *preset_slots[] = {&presets.gb[0], &presets.gb[1], &presets.mobile, &presets.n64};
-    for (unsigned i = 0; i < 4; i++) {
+    const IntegralConfigRomSlot *preset_slots[] = {
+        &presets.gb[0], &presets.gb[1], &presets.mobile, &presets.n64,
+        &presets.n64_transfer[0], &presets.n64_transfer[1],
+        &presets.n64_transfer[2], &presets.n64_transfer[3],
+    };
+    for (size_t i = 0; i < sizeof(preset_slots) / sizeof(preset_slots[0]); i++) {
         fprintf(file, "%s.last_rom_path=%s\n", launch_preset_names[i], preset_slots[i]->rom_path);
         fprintf(file, "%s.last_rom_id=%s\n", launch_preset_names[i], preset_slots[i]->rom_id);
         fprintf(file, "%s.last_save_id=%s\n", launch_preset_names[i], preset_slots[i]->save_id);

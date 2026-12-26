@@ -33,6 +33,14 @@ static void write_preset_rom(const char *path)
     assert(write_binary_file(path, bytes, sizeof(bytes)) == 0);
 }
 
+static void write_gb_preset_rom(const char *path)
+{
+    unsigned char bytes[0x150] = {0};
+    memcpy(bytes + 0x134, "GENERIC GB", 10);
+    for (unsigned i = 0x134; i <= 0x14c; i++) bytes[0x14d] = (unsigned char)(bytes[0x14d] - bytes[i] - 1);
+    assert(write_binary_file(path, bytes, sizeof(bytes)) == 0);
+}
+
 static int n64_rom_preset_test(const char *self, const char *directory)
 {
 #ifdef _WIN32
@@ -50,8 +58,23 @@ static int n64_rom_preset_test(const char *self, const char *directory)
     strcpy(slots[3].rom_path, "roms/nested/sample-b.z64");
     strcpy(slots[3].rom_id, "rom-b"); strcpy(slots[3].save_id, "save-b");
     slots[5] = slots[3]; strcpy(slots[5].save_id, "save-b-other");
+    const int transfer_indices[] = {1, 2, 4, 6};
+    const char *transfer_paths[] = {"a.gb", "nested/b.gbc", "c.gb", "d.gbc"};
+    const char *transfer_saves[] = {"roms/a.sav", "roms/nested/b.sav", "roms/c.sav", "roms/d.sav"};
+    IntegralConfigLaunchPresets presets = {.n64 = slots[3]};
+    for (unsigned i = 0; i < 4; i++) {
+        IntegralConfigRomSlot *slot = &slots[transfer_indices[i]];
+        snprintf(slot->rom_path, sizeof(slot->rom_path), "roms/%s", transfer_paths[i]);
+        snprintf(slot->rom_id, sizeof(slot->rom_id), "transfer-rom-%u", i);
+        snprintf(slot->save_id, sizeof(slot->save_id), "transfer-save-%u", i);
+        write_gb_preset_rom(slot->rom_path);
+        const unsigned char save[] = {0xff};
+        assert(write_binary_file(transfer_saves[i], save, sizeof(save)) == 0);
+        presets.n64_transfer[i] = *slot;
+    }
+    presets.gb[0] = slots[6];
     assert(integral_config_save_rom_slots("user-a.conf", slots, INTEGRAL_CONFIG_ROM_SLOTS) == 0);
-    assert(integral_config_save_n64_rom("user-a.conf", &slots[3]) == 0);
+    assert(integral_config_save_launch_presets("user-a.conf", &presets) == 0);
     IntegralConfigKeys keys;
     integral_keys_defaults(&keys);
     strcpy(keys.fast, "G");
@@ -83,22 +106,31 @@ static int n64_rom_preset_test(const char *self, const char *directory)
     app.local.integral_n64_runtime_n64_slot_index = 0;
     handle_play_game_mode_key(&app, &enter);
     assert(app.ui.screen == SCREEN_N64_RUNTIME && app.local.integral_n64_runtime_n64_slot_index == 3);
+    assert(!memcmp(app.local.integral_n64_runtime_transfer_slot_indices, transfer_indices, sizeof(transfer_indices)));
     /* Identity follows a moved slot and distinguishes multiple SAVs of one ROM. */
     app.catalog.rom_slots[7] = app.catalog.rom_slots[3];
     memset(&app.catalog.rom_slots[3], 0, sizeof(slots[3]));
     init_n64_runtime_selection(&app);
     assert(app.local.integral_n64_runtime_n64_slot_index == 7);
     app.catalog.rom_slots[7].save_id[0] = '\0';
+    app.catalog.rom_slots[3] = app.catalog.rom_slots[6];
+    memset(&app.catalog.rom_slots[6], 0, sizeof(slots[6]));
+    strcpy(app.catalog.rom_slots[1].save_id, "different-transfer-save");
     init_n64_runtime_selection(&app);
     assert(app.local.integral_n64_runtime_n64_slot_index == 0);
+    const int moved_transfer_indices[] = {-1, 2, 4, 3};
+    assert(!memcmp(app.local.integral_n64_runtime_transfer_slot_indices, moved_transfer_indices,
+                   sizeof(moved_transfer_indices)));
     strcpy(app.config_path, "user-b.conf");
     init_n64_runtime_selection(&app);
     assert(app.local.integral_n64_runtime_n64_slot_index == 0);
+    for (unsigned i = 0; i < 4; i++) assert(app.local.integral_n64_runtime_transfer_slot_indices[i] == -1);
     assert(integral_config_load_n64_rom("user-b.conf", &previous) == 1 && !previous.rom_path[0]);
     /* LOCAL MODE restores a relative path independently of account settings. */
-    memset(&previous, 0, sizeof(previous));
-    strcpy(previous.rom_path, "nested/sample-b.z64");
-    assert(integral_config_save_n64_rom("client_local.conf", &previous) == 0);
+    presets = (IntegralConfigLaunchPresets){0};
+    strcpy(presets.n64.rom_path, "nested/sample-b.z64");
+    for (unsigned i = 0; i < 4; i++) strcpy(presets.n64_transfer[i].rom_path, transfer_paths[i]);
+    assert(integral_config_save_launch_presets("client_local.conf", &presets) == 0);
     FILE *reset_config = fopen("client_local.conf", "a");
     assert(reset_config); fputs("reset.confirm=0\naudio.volume=35\n", reset_config); assert(fclose(reset_config) == 0);
     assert(SDL_setenv("INTEGRAL_PRESET_EXPECT_CONFIRM", "0", 1) == 0);
@@ -109,12 +141,18 @@ static int n64_rom_preset_test(const char *self, const char *directory)
     handle_play_game_mode_key(&app, &enter);
     assert(app.ui.offline_local_mode && !strcmp(app.config_path, "client_local.conf"));
     assert(!strcmp(app.local.offline_n64_rom_path, "nested/sample-b.z64"));
+    for (unsigned i = 0; i < 4; i++) assert(!strcmp(app.local.offline_transfer_paths[i], transfer_paths[i]));
     app.local.integral_n64_runtime_selected = 1;
     SDL_KeyboardEvent right = {0}; right.keysym.sym = SDLK_RIGHT;
     handle_n64_runtime_key(&app, &right);
     assert(!strcmp(app.local.offline_n64_rom_path, "sample-a.z64"));
-    assert(integral_config_load_n64_rom(app.config_path, &previous) == 0);
-    assert(!strcmp(previous.rom_path, "nested/sample-b.z64"));
+    app.local.integral_n64_runtime_selected = 4;
+    SDL_KeyboardEvent clear = {0}; clear.keysym.sym = SDLK_BACKSPACE;
+    handle_n64_runtime_key(&app, &clear);
+    assert(!app.local.offline_transfer_paths[2][0]);
+    IntegralConfigLaunchPresets stored;
+    assert(integral_config_load_launch_presets(app.config_path, &stored) == 0);
+    assert(!memcmp(&stored, &presets, sizeof(stored)));
     /* A disposable copy of this test binary stands in for an accepted launch. */
     assert(ensure_directory("fixture-runtime") == 0 && ensure_directory("fixture-runtime/build") == 0);
 #ifdef _WIN32
@@ -128,6 +166,7 @@ static int n64_rom_preset_test(const char *self, const char *directory)
 #endif
     assert(SDL_setenv("INTEGRAL_EMULATOR_N64_RUNTIME_HOME", "fixture-runtime", 1) == 0);
     assert(SDL_setenv("INTEGRAL_N64_PRESET_TEST_CHILD", "1", 1) == 0);
+    assert(SDL_setenv("INTEGRAL_PRESET_EXPECT_TRANSFER_PAK", "1", 1) == 0);
     app.local.integral_n64_runtime_selected = 0;
     handle_n64_runtime_key(&app, &enter);
     assert(app.local.local_monitor);
@@ -140,6 +179,7 @@ static int n64_rom_preset_test(const char *self, const char *directory)
     assert(!previous.rom_id[0] && !previous.save_id[0]);
     assert(SDL_setenv("INTEGRAL_EMULATOR_N64_RUNTIME_HOME", "missing-runtime", 1) == 0);
     strcpy(app.local.offline_n64_rom_path, "nested/sample-b.z64");
+    strcpy(app.local.offline_transfer_paths[2], transfer_paths[2]);
     handle_n64_runtime_key(&app, &enter);
     assert(!app.local.local_monitor && !strcmp(app.login.status, "N64_RUNTIME NOT FOUND"));
     init_n64_runtime_selection(&app);
@@ -150,9 +190,16 @@ static int n64_rom_preset_test(const char *self, const char *directory)
     app.local.play_game_mode_selected = 2;
     handle_play_game_mode_key(&app, &enter);
     assert(!strcmp(app.local.offline_n64_rom_path, "sample-a.z64"));
+    for (unsigned i = 0; i < 4; i++) {
+        assert(!strcmp(app.local.offline_transfer_paths[i], i == 2 ? "" : transfer_paths[i]));
+    }
+    assert(remove("roms/nested/b.gbc") == 0);
     assert(remove("roms/sample-a.z64") == 0);
     init_n64_runtime_selection(&app);
     assert(!app.local.offline_n64_rom_path[0]);
+    assert(!app.local.offline_transfer_paths[1][0] && !app.local.offline_transfer_paths[2][0]);
+    assert(!strcmp(app.local.offline_transfer_paths[0], "a.gb"));
+    assert(!strcmp(app.local.offline_transfer_paths[3], "d.gbc"));
     strcpy(previous.rom_path, "../outside.z64");
     assert(integral_config_save_n64_rom(app.config_path, &previous) == 0);
     init_n64_runtime_selection(&app);
@@ -161,16 +208,8 @@ static int n64_rom_preset_test(const char *self, const char *directory)
     assert(!strcmp(previous.save_id, "save-b"));
     assert(integral_config_save_n64_rom("roms/nested/sample-b.z64/blocked.conf", &previous) != 0);
     SDL_Quit();
-    puts("N64 preset: account identity, settings preservation, LOCAL restart, accepted/failed launch and missing ROM PASS");
+    puts("N64 presets: cartridge and Transfer Pak identity, settings preservation, LOCAL restart, accepted/failed launch and missing ROM PASS");
     return 0;
-}
-
-static void write_gb_preset_rom(const char *path)
-{
-    unsigned char bytes[0x150] = {0};
-    memcpy(bytes + 0x134, "GENERIC GB", 10);
-    for (unsigned i = 0x134; i <= 0x14c; i++) bytes[0x14d] = (unsigned char)(bytes[0x14d] - bytes[i] - 1);
-    assert(write_binary_file(path, bytes, sizeof(bytes)) == 0);
 }
 
 static void reap_preset_child(AppState *app)
@@ -220,6 +259,7 @@ static int game_rom_preset_test(const char *self, const char *directory)
     app_state_init(&app, "user-a.conf"); load_active_user_config(&app);
     assert(app.local.local_slot_indices[0] == 1 && app.local.local_slot_indices[1] == 2);
     assert(app.local.mobile_slot_index == 3);
+    for (unsigned i = 0; i < 4; i++) assert(app.local.integral_n64_runtime_transfer_slot_indices[i] == -1);
     SDL_KeyboardEvent enter = {0}; enter.keysym.sym = SDLK_RETURN;
     SDL_KeyboardEvent right = {0}; right.keysym.sym = SDLK_RIGHT;
     SDL_KeyboardEvent clear = {0}; clear.keysym.sym = SDLK_BACKSPACE;
@@ -307,6 +347,19 @@ int main(int argc, char **argv)
                              !strcmp(getenv("INTEGRAL_EMULATOR_CONFIRM_RESET"), expected));
         assert(getenv("INTEGRAL_EMULATOR_AUDIO_VOLUME") &&
                !strcmp(getenv("INTEGRAL_EMULATOR_AUDIO_VOLUME"), "35"));
+        if (getenv("INTEGRAL_PRESET_EXPECT_TRANSFER_PAK")) {
+            const char *expected_paths[] = {"roms/a.gb", "roms/nested/b.gbc", NULL, "roms/d.gbc"};
+            for (unsigned slot = 0; slot < 4; slot++) {
+                char flag[24];
+                snprintf(flag, sizeof(flag), "--transfer-rom%u", slot + 1);
+                const char *path = NULL;
+                for (int i = 1; i + 1 < argc; i++) {
+                    if (!strcmp(argv[i], flag)) path = argv[i + 1];
+                }
+                if (expected_paths[slot]) assert(path && !strcmp(path, expected_paths[slot]));
+                else assert(!path);
+            }
+        }
         return 0;
     }
     if (argc == 3 && !strcmp(argv[1], "--n64-rom-preset")) return n64_rom_preset_test(argv[0], argv[2]);

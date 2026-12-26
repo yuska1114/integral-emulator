@@ -65,6 +65,7 @@ typedef struct IntegralConfigLaunchPresets {
     IntegralConfigRomSlot gb[2];
     IntegralConfigRomSlot mobile;
     IntegralConfigRomSlot n64;
+    IntegralConfigRomSlot n64_transfer[4];
 } IntegralConfigLaunchPresets;
 
 int integral_config_load_login(const char *path, IntegralConfigLogin *login);
