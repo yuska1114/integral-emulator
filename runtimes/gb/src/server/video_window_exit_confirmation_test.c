@@ -1,6 +1,7 @@
 /* SPDX-FileCopyrightText: 2026 yuska (GitHub: @yuska1114) */
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include "input_router.h"
+#include "protocol.h"
 #include "video_window.h"
 
 #include <SDL.h>
@@ -134,6 +135,76 @@ static IntegralGBRuntimeVideoWindowPollResult poll_window(
     return integral_gb_runtime_video_window_poll(window, input, NULL, NULL);
 }
 
+typedef struct {
+    unsigned updates;
+    uint8_t slot1, slot2;
+    bool cleared_pending;
+} PublishedButtons;
+
+static void record_buttons(void *context, uint8_t slot1, uint8_t slot2, bool clear_pending)
+{
+    PublishedButtons *published = context;
+    published->updates++;
+    published->slot1 = slot1;
+    published->slot2 = slot2;
+    published->cleared_pending = clear_pending;
+}
+
+static void push_window_event(Uint8 kind)
+{
+    SDL_Event event = {0};
+    event.type = SDL_WINDOWEVENT;
+    event.window.event = kind;
+    CHECK(SDL_PushEvent(&event) == 1);
+}
+
+static void check_inactive_input(IntegralGBRuntimeVideoWindow *window)
+{
+    const Uint8 inactive_events[] = {
+        SDL_WINDOWEVENT_FOCUS_LOST, SDL_WINDOWEVENT_MINIMIZED, SDL_WINDOWEVENT_HIDDEN,
+    };
+    for (size_t i = 0; i < sizeof(inactive_events) / sizeof(inactive_events[0]); i++) {
+        IntegralGBRuntimeInputRouter input;
+        PublishedButtons published = {0};
+        integral_gb_runtime_input_router_init(&input, NULL, NULL);
+        input.publish_buttons = record_buttons;
+        input.publish_context = &published;
+
+        push_key(SDL_KEYDOWN, input.fast_key);
+        push_key(SDL_KEYDOWN, input.turbo_hold_key);
+        push_key(SDL_KEYDOWN, input.slot1_keys.a);
+        push_key(SDL_KEYUP, input.turbo_hold_key);
+        push_key(SDL_KEYDOWN, input.slot1_keys.b);
+        push_key(SDL_KEYDOWN, input.slot2_keys.a);
+        CHECK(poll_window(window, &input) == INTEGRAL_GB_RUNTIME_VIDEO_WINDOW_CONTINUE);
+        CHECK(input.fast_held && input.speed_multiplier == 2u);
+        CHECK(input.turbo_hold_active && input.slot1_turbo_buttons == INTEGRAL_GB_RUNTIME_BTN_A);
+        CHECK(published.slot1 == (INTEGRAL_GB_RUNTIME_BTN_A | INTEGRAL_GB_RUNTIME_BTN_B));
+        CHECK(published.slot2 == INTEGRAL_GB_RUNTIME_BTN_A);
+
+        published.updates = 0;
+        push_window_event(inactive_events[i]);
+        CHECK(poll_window(window, &input) == INTEGRAL_GB_RUNTIME_VIDEO_WINDOW_CONTINUE);
+        CHECK(!integral_gb_runtime_video_window_is_active(window));
+        CHECK(!input.fast_held && !input.turbo_key_held && !input.turbo_capture_active);
+        CHECK(input.slot1_normal_buttons == 0u && input.slot2_normal_buttons == 0u);
+        CHECK(input.speed_multiplier == 2u);
+        CHECK(input.turbo_hold_active && input.slot1_turbo_buttons == INTEGRAL_GB_RUNTIME_BTN_A);
+        CHECK(published.updates == 1u && published.cleared_pending);
+        CHECK(published.slot1 == INTEGRAL_GB_RUNTIME_BTN_A && published.slot2 == 0u);
+
+        push_window_event(SDL_WINDOWEVENT_FOCUS_GAINED);
+        push_key(SDL_KEYDOWN, input.fast_key);
+        CHECK(poll_window(window, &input) == INTEGRAL_GB_RUNTIME_VIDEO_WINDOW_CONTINUE);
+        CHECK(integral_gb_runtime_video_window_is_active(window));
+        CHECK(input.speed_multiplier == 3u && input.turbo_hold_active);
+
+        integral_gb_runtime_input_router_release_all(&input);
+        CHECK(input.speed_multiplier == 1u && !input.turbo_hold_active);
+        CHECK(published.cleared_pending && published.slot1 == 0u && published.slot2 == 0u);
+    }
+}
+
 int main(int argc, char **argv)
 {
     if (argc == 4 || argc == 6 || argc == 7) {
@@ -255,6 +326,7 @@ int main(int argc, char **argv)
     readback_pixels = NULL;
     readback_pitch = 0;
     free(capture);
+    check_inactive_input(window);
     IntegralGBRuntimeInputRouter input;
     integral_gb_runtime_input_router_init(&input, NULL, NULL);
     integral_gb_runtime_input_router_disable_speed_controls(&input);

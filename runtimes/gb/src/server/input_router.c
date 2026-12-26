@@ -8,7 +8,7 @@
 #include "joypad.h"
 #include "protocol.h"
 
-static void apply_router_buttons(IntegralGBRuntimeInputRouter *router);
+static void apply_router_buttons(IntegralGBRuntimeInputRouter *router, bool clear_pending);
 
 void integral_gb_runtime_input_router_init(IntegralGBRuntimeInputRouter *router,
                                   IntegralGBRuntimeSlot *slot1,
@@ -104,7 +104,7 @@ void integral_gb_runtime_input_router_disable_speed_controls(IntegralGBRuntimeIn
     router->turbo_hold_active = false;
     router->turbo_capture_active = false;
     router->turbo_phase_on = true;
-    apply_router_buttons(router);
+    apply_router_buttons(router, false);
 }
 
 static void set_slot_key(IntegralGBRuntimeSlot *slot, GB_key_t gb_key, bool pressed)
@@ -189,26 +189,32 @@ static void apply_button_mask(IntegralGBRuntimeSlot *slot, uint8_t previous, uin
     }
 }
 
-void integral_gb_runtime_input_router_apply_buttons(IntegralGBRuntimeInputRouter *router,
-                                                     uint8_t slot1, uint8_t slot2)
+static void apply_buttons(IntegralGBRuntimeInputRouter *router, uint8_t slot1, uint8_t slot2,
+                          bool clear_pending)
 {
     apply_button_mask(router->slot1, router->slot1_applied_buttons, slot1);
     apply_button_mask(router->slot2, router->slot2_applied_buttons, slot2);
     if (router->publish_buttons &&
-        (router->slot1_applied_buttons != slot1 || router->slot2_applied_buttons != slot2)) {
-        router->publish_buttons(router->publish_context, slot1, slot2, false);
+        (clear_pending || router->slot1_applied_buttons != slot1 || router->slot2_applied_buttons != slot2)) {
+        router->publish_buttons(router->publish_context, slot1, slot2, clear_pending);
     }
     router->slot1_applied_buttons = slot1;
     router->slot2_applied_buttons = slot2;
 }
 
-static void apply_router_buttons(IntegralGBRuntimeInputRouter *router)
+void integral_gb_runtime_input_router_apply_buttons(IntegralGBRuntimeInputRouter *router,
+                                                     uint8_t slot1, uint8_t slot2)
+{
+    apply_buttons(router, slot1, slot2, false);
+}
+
+static void apply_router_buttons(IntegralGBRuntimeInputRouter *router, bool clear_pending)
 {
     uint8_t slot1_turbo = router->turbo_hold_active && router->turbo_phase_on ? router->slot1_turbo_buttons : 0u;
     uint8_t slot2_turbo = router->turbo_hold_active && router->turbo_phase_on ? router->slot2_turbo_buttons : 0u;
     uint8_t slot1_next = (uint8_t)(router->slot1_normal_buttons | slot1_turbo);
     uint8_t slot2_next = (uint8_t)(router->slot2_normal_buttons | slot2_turbo);
-    integral_gb_runtime_input_router_apply_buttons(router, slot1_next, slot2_next);
+    apply_buttons(router, slot1_next, slot2_next, clear_pending);
     router->slot1_turbo_applied_buttons = slot1_turbo;
     router->slot2_turbo_applied_buttons = slot2_turbo;
 }
@@ -295,7 +301,7 @@ bool integral_gb_runtime_input_router_handle_event(IntegralGBRuntimeInputRouter 
             router->slot1_turbo_buttons = 0;
             router->slot2_turbo_buttons = 0;
         }
-        apply_router_buttons(router);
+        apply_router_buttons(router, false);
         return true;
     }
 
@@ -321,7 +327,7 @@ bool integral_gb_runtime_input_router_handle_event(IntegralGBRuntimeInputRouter 
             router->slot1_normal_buttons &= (uint8_t)~router->slot1_turbo_buttons;
             router->slot2_normal_buttons &= (uint8_t)~router->slot2_turbo_buttons;
         }
-        apply_router_buttons(router);
+        apply_router_buttons(router, false);
     }
 
     if (handled) {
@@ -342,25 +348,29 @@ void integral_gb_runtime_input_router_update_turbo(IntegralGBRuntimeInputRouter 
     }
     router->turbo_last_tick_ms = now;
     router->turbo_phase_on = !router->turbo_phase_on;
-    apply_router_buttons(router);
+    apply_router_buttons(router, false);
 }
 
-void integral_gb_runtime_input_router_release_all(IntegralGBRuntimeInputRouter *router)
+void integral_gb_runtime_input_router_release_held_inputs(IntegralGBRuntimeInputRouter *router)
 {
     router->screenshot_held = router->escape_held = router->reset_held = false;
     router->fast_held = router->turbo_key_held = false;
     router->slot1_normal_buttons = 0;
     router->slot2_normal_buttons = 0;
+    router->turbo_capture_active = false;
+    /* Drop pending physical presses in the local link worker, while publishing
+     * any active turbo output in the same update. */
+    apply_router_buttons(router, true);
+}
+
+void integral_gb_runtime_input_router_release_all(IntegralGBRuntimeInputRouter *router)
+{
     router->slot1_turbo_buttons = 0;
     router->slot2_turbo_buttons = 0;
     router->turbo_hold_active = false;
-    router->turbo_capture_active = false;
     router->turbo_phase_on = true;
-    if (router->publish_buttons) {
-        router->publish_buttons(router->publish_context, 0, 0, true);
-    }
-    apply_router_buttons(router);
     router->speed_multiplier = 1;
+    integral_gb_runtime_input_router_release_held_inputs(router);
 }
 
 void integral_gb_runtime_input_router_set_turbo_macro_control(IntegralGBRuntimeInputRouter *router, bool enabled)
@@ -375,7 +385,7 @@ void integral_gb_runtime_input_router_set_turbo_macro_control(IntegralGBRuntimeI
         router->slot2_turbo_buttons = 0;
         router->turbo_hold_active = false;
         router->turbo_capture_active = false;
-        apply_router_buttons(router);
+        apply_router_buttons(router, false);
     }
 }
 
@@ -401,7 +411,7 @@ void integral_gb_runtime_input_router_set_game_input_blocked(IntegralGBRuntimeIn
         router->slot2_turbo_buttons = 0;
         router->turbo_hold_active = false;
         router->turbo_capture_active = false;
-        apply_router_buttons(router);
+        apply_router_buttons(router, false);
     }
 }
 

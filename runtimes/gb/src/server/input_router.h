@@ -41,7 +41,7 @@ typedef struct IntegralGBRuntimeInputRouter {
     bool turbo_macro_control;
     bool turbo_macro_toggle_requested;
     bool game_input_blocked;
-    void (*publish_buttons)(void *context, uint8_t slot1, uint8_t slot2, bool release_all);
+    void (*publish_buttons)(void *context, uint8_t slot1, uint8_t slot2, bool clear_pending);
     void *publish_context;
 } IntegralGBRuntimeInputRouter;
 
@@ -66,6 +66,8 @@ void integral_gb_runtime_input_router_apply_auto_a(const IntegralGBRuntimeInputR
                                                    unsigned frame,
                                                    unsigned auto_a_frames,
                                                    unsigned auto_a_pulse);
+/* Release held input and finish turbo capture, retaining configured speed and turbo. */
+void integral_gb_runtime_input_router_release_held_inputs(IntegralGBRuntimeInputRouter *router);
 void integral_gb_runtime_input_router_release_all(IntegralGBRuntimeInputRouter *router);
 void integral_gb_runtime_input_router_set_turbo_macro_control(IntegralGBRuntimeInputRouter *router, bool enabled);
 bool integral_gb_runtime_input_router_take_turbo_macro_toggle(IntegralGBRuntimeInputRouter *router);
