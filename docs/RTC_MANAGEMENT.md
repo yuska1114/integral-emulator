@@ -1,6 +1,6 @@
 # RTC管理規約と改修記録
 
-対象: Server 0.4.1-beta / C Client 0.5.0-beta以降（RTC対応版） / PWA申告版 0.5.0-beta。
+対象: Server 0.4.2-beta / C Client 0.5.0-beta以降（RTC対応版） / PWA申告版 0.5.0-beta。
 実装基点: main `188d3c9`。
 PWA資材自体の版は独立した版管理を維持する。RTC導入時は0.2.0、バックグラウンド同期の改善版は0.2.3。
 
