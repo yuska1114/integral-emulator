@@ -69,7 +69,7 @@ from .n64_runtime_media_sessions import (
 )
 from .network_mode import NETWORK_MODE_TLS, configured_network_mode
 from .mobile.session_service import MobileSessionManager
-from .mobile.package_catalog import MobilePackageCatalog
+from .mobile.package_generations import ReloadingMobilePackageCatalog
 from .models import SaveRecord, User
 from .observability import TimingMetrics
 from .rom_metadata import rom_platform_from_filename
@@ -307,7 +307,7 @@ class LeagueApplication:
         ).strip()
         if private_package_root:
             package_roots.append(Path(private_package_root))
-        self.mobile_package_catalog = MobilePackageCatalog(package_roots)
+        self.mobile_package_catalog = ReloadingMobilePackageCatalog(package_roots)
         self.environments = self._build_environments(self.storage_root)
         self.default_server_id = DEFAULT_SERVER_ID
         self._request_context: ContextVar[RequestContext | None] = ContextVar(

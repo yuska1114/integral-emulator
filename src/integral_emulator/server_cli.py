@@ -795,24 +795,17 @@ def command_mobile_package(args: argparse.Namespace) -> int:
 
     if not require_system_privileges("mobile-package install"):
         return 1
+    private_root = values.get(
+        "INTEGRAL_EMULATOR_GB_RUNTIME_MOBILE_PRIVATE_PACKAGE_ROOT",
+        os.environ.get("INTEGRAL_EMULATOR_GB_RUNTIME_MOBILE_PRIVATE_PACKAGE_ROOT", ""),
+    ).strip()
     packages = install_package_archive(
-        Path(args.archive), package_root, replace=args.replace
+        Path(args.archive), package_root, replace=args.replace,
+        additional_roots=[Path(private_root)] if private_root else [],
     )
     for package_id, release_id, display_name in packages:
         print(f"installed: {package_id} {release_id} ({display_name})")
-    active = subprocess.run(
-        ["systemctl", "is-active", "--quiet", API_SERVICE_NAME], check=False
-    ).returncode == 0
-    if active:
-        restarted = subprocess.run(
-            ["systemctl", "restart", API_SERVICE_NAME], check=False
-        ).returncode
-        if restarted:
-            print("package installed, but service restart failed", file=sys.stderr)
-            return restarted
-        print("service restarted")
-    else:
-        print("service is not running; package will load on the next start")
+    print("package generation published; new Mobile starts use it without restarting services")
     return 0
 
 
