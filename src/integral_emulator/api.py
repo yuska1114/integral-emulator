@@ -1734,6 +1734,7 @@ class LeagueApplication:
 
     def public_room(self, room: Any, viewer_user_id: str = "") -> dict[str, Any]:
         result = room.to_dict()
+        result["chat"] = self.room_manager.chat_for_viewer(room, viewer_user_id)
         result["users"] = [dict(member) for member in result.get("users", [])]
         for member in result.get("users", []):
             member.pop("auth_session_id_digest", None)
@@ -2216,6 +2217,7 @@ class LeagueApplication:
                 elif mobile_session.status == "EXPIRED":
                     action["reason"] = "lease_expired"
                 actions.append(action)
+            env.room_manager.prune_chat_buffers()
             idle_actions = env.room_manager.prune_idle_rooms(self.room_session_policy, current_time)
             for idle_action in idle_actions:
                 actions.append({"server_id": env.id, **idle_action})
@@ -2932,6 +2934,7 @@ class LeagueApplication:
 
     def admin_room_summary(self, room: dict[str, Any]) -> dict[str, Any]:
         room = dict(room)
+        room.pop("chat", None)
         room["users"] = [dict(user) for user in room.get("users", [])]
         for user in room["users"]:
             user.pop("auth_session_id_digest", None)
@@ -3001,6 +3004,12 @@ def create_handler(application: LeagueApplication) -> type[BaseHTTPRequestHandle
 
         def _dispatch(self, method: str) -> None:
             path = urlparse(self.path).path
+            chat_request = bool(re.fullmatch(r"/rooms/[0-9]+/chat", path))
+
+            def log_error(error):
+                # Never include message-derived exception details in chat logs.
+                return type(error).__name__ if chat_request else str(error)
+
             try:
                 if method == "GET" and path == "/pwa":
                     self.send_response(HTTPStatus.TEMPORARY_REDIRECT)
@@ -3064,10 +3073,10 @@ def create_handler(application: LeagueApplication) -> type[BaseHTTPRequestHandle
                     )
                 application.write_server_log("INFO", f"{self.client_address[0]} {method} {path} 200")
             except DuplicateUserError as error:
-                application.write_server_log("WARN", f"{self.client_address[0]} {method} {path} 409 duplicate_user {error}")
+                application.write_server_log("WARN", f"{self.client_address[0]} {method} {path} 409 duplicate_user {log_error(error)}")
                 self._send_error(HTTPStatus.CONFLICT, "duplicate_user", str(error))
             except AuthenticationError as error:
-                application.write_server_log("WARN", f"{self.client_address[0]} {method} {path} 401 authentication_failed {error}")
+                application.write_server_log("WARN", f"{self.client_address[0]} {method} {path} 401 authentication_failed {log_error(error)}")
                 self._send_error(HTTPStatus.UNAUTHORIZED, "authentication_failed", str(error))
             except ClientVersionNotAllowedError as error:
                 application.write_server_log("WARN", f"{self.client_address[0]} {method} {path} 426 client_version_not_allowed")
@@ -3076,16 +3085,16 @@ def create_handler(application: LeagueApplication) -> type[BaseHTTPRequestHandle
                 application.write_server_log("WARN", f"{self.client_address[0]} {method} {path} 403 registration_disabled")
                 self._send_error(HTTPStatus.FORBIDDEN, "registration_disabled", str(error))
             except RevisionConflictError as error:
-                application.write_server_log("WARN", f"{self.client_address[0]} {method} {path} 409 revision_conflict {error}")
+                application.write_server_log("WARN", f"{self.client_address[0]} {method} {path} 409 revision_conflict {log_error(error)}")
                 self._send_error(HTTPStatus.CONFLICT, "revision_conflict", str(error))
             except SaveLockedError as error:
-                application.write_server_log("WARN", f"{self.client_address[0]} {method} {path} 409 save_locked {error}")
+                application.write_server_log("WARN", f"{self.client_address[0]} {method} {path} 409 save_locked {log_error(error)}")
                 self._send_error(HTTPStatus.CONFLICT, "save_locked", str(error))
             except GameSessionFenceError as error:
-                application.write_server_log("WARN", f"{self.client_address[0]} {method} {path} 409 stale_fence {error}")
+                application.write_server_log("WARN", f"{self.client_address[0]} {method} {path} 409 stale_fence {log_error(error)}")
                 self._send_error(HTTPStatus.CONFLICT, "stale_fence", str(error))
             except GameSessionExpiredError as error:
-                application.write_server_log("WARN", f"{self.client_address[0]} {method} {path} 410 game_session_expired {error}")
+                application.write_server_log("WARN", f"{self.client_address[0]} {method} {path} 410 game_session_expired {log_error(error)}")
                 self._send_error(HTTPStatus.GONE, "game_session_expired", str(error))
             except MobileCreateAuthSessionConflictError as error:
                 application.write_server_log("WARN", f"{self.client_address[0]} {method} {path} 409 mobile_create_auth_session_conflict")
@@ -3112,7 +3121,7 @@ def create_handler(application: LeagueApplication) -> type[BaseHTTPRequestHandle
                 application.write_server_log("WARN", f"{self.client_address[0]} {method} {path} 429 room_join_rate_limited")
                 self._send_error(HTTPStatus.TOO_MANY_REQUESTS, "room_join_rate_limited", str(error))
             except RequestBodyTooLarge as error:
-                application.write_server_log("WARN", f"{self.client_address[0]} {method} {path} 413 request_body_too_large {error}")
+                application.write_server_log("WARN", f"{self.client_address[0]} {method} {path} 413 request_body_too_large {log_error(error)}")
                 self._send_error(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, "request_body_too_large", str(error))
             except RateLimitExceeded as error:
                 application.write_server_log("WARN", f"{self.client_address[0]} {method} {path} 429 rate_limited")
@@ -3123,13 +3132,13 @@ def create_handler(application: LeagueApplication) -> type[BaseHTTPRequestHandle
                 )
                 self._send_error(HTTPStatus.TOO_MANY_REQUESTS, error_code, str(error))
             except NotFoundError as error:
-                application.write_server_log("WARN", f"{self.client_address[0]} {method} {path} 404 not_found {error}")
+                application.write_server_log("WARN", f"{self.client_address[0]} {method} {path} 404 not_found {log_error(error)}")
                 self._send_error(HTTPStatus.NOT_FOUND, "not_found", str(error))
             except ValidationError as error:
-                application.write_server_log("WARN", f"{self.client_address[0]} {method} {path} 400 validation_failed {error}")
+                application.write_server_log("WARN", f"{self.client_address[0]} {method} {path} 400 validation_failed {log_error(error)}")
                 self._send_error(HTTPStatus.BAD_REQUEST, "validation_failed", str(error))
             except LeagueError as error:
-                application.write_server_log("WARN", f"{self.client_address[0]} {method} {path} 400 league_error {error}")
+                application.write_server_log("WARN", f"{self.client_address[0]} {method} {path} 400 league_error {log_error(error)}")
                 self._send_error(HTTPStatus.BAD_REQUEST, "league_error", str(error))
             except json.JSONDecodeError:
                 application.write_server_log("WARN", f"{self.client_address[0]} {method} {path} 400 invalid_json")
@@ -3142,7 +3151,7 @@ def create_handler(application: LeagueApplication) -> type[BaseHTTPRequestHandle
                 application.write_server_log(
                     "ERROR",
                     f"{self.client_address[0]} {method} {path} 500 internal_error "
-                    f"request_id={request_id}\n{traceback.format_exc()}",
+                    f"request_id={request_id}\n{'ROOM CHAT exception details omitted' if chat_request else traceback.format_exc()}",
                 )
                 self._send_error(
                     HTTPStatus.INTERNAL_SERVER_ERROR,
@@ -3254,7 +3263,9 @@ def create_handler(application: LeagueApplication) -> type[BaseHTTPRequestHandle
 
         @staticmethod
         def _sensitive_json_headers(path: str) -> tuple[tuple[str, str], ...]:
-            if path == "/time" or re.fullmatch(r"/gb-runtime-fixed-host-sessions/[^/]+/runtime-snapshots", path):
+            if (path == "/time" or path.startswith("/room-matching/")
+                    or path.startswith("/rooms/")
+                    or re.fullmatch(r"/gb-runtime-fixed-host-sessions/[^/]+/runtime-snapshots", path)):
                 return (
                     ("Cache-Control", "no-store"),
                     ("Pragma", "no-cache"),
@@ -3331,6 +3342,13 @@ def create_handler(application: LeagueApplication) -> type[BaseHTTPRequestHandle
 
 
 def run_server(host: str, port: int, storage_root: Path | str) -> None:
+    # The API owns volatile chat. Relay remains a separate process and can
+    # invalidate histories through the committed ROOM generation in SQLite.
+    with LeagueStorage(storage_root).exclusive_lock("api-process", blocking=False):
+        _run_server(host, port, storage_root)
+
+
+def _run_server(host: str, port: int, storage_root: Path | str) -> None:
     application = LeagueApplication(storage_root=storage_root)
     application.recover_startup_state()
     server = ThreadingHTTPServer((host, port), create_handler(application))

@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 import secrets
 import logging
@@ -56,7 +57,7 @@ class SQLiteRoomManager:
             enabled_n64_rooms, N64_ROOM_FIRST, N64_ROOM_LAST, "N64"
         )
         self.enabled_room_numbers = self.enabled_link_rooms + self.enabled_n64_rooms
-        with self.database.transaction() as connection:
+        with self._transaction() as connection:
             active_numbers = {
                 int(row[0])
                 for row in connection.execute(
@@ -72,8 +73,54 @@ class SQLiteRoomManager:
         self.stale_after_seconds = ROOM_STALE_AFTER_SECONDS
         self.code_reuse_cooldown_seconds = ROOM_CODE_REUSE_COOLDOWN_SECONDS
 
+    @contextmanager
+    def _transaction(self, *, write=False):
+        with self.database.room_chat.lock:
+            with self.database.transaction(write=write) as connection:
+                yield connection
+
+    def _invalidate_chat(self, connection, room_number):
+        connection.execute(
+            "UPDATE rooms SET chat_generation=? WHERE server_id=? AND room_number=?",
+            (secrets.token_hex(16), self.server_id, room_number),
+        )
+        self.database.after_commit(
+            lambda: self.database.room_chat.discard(self.server_id, room_number)
+        )
+
+    def prune_chat_buffers(self):
+        # Relay can close a ROOM in its own process. Never trust a cached epoch.
+        with self._transaction() as connection:
+            generations = {int(row[0]): row[1] for row in connection.execute(
+                "SELECT room_number, chat_generation FROM rooms WHERE server_id=?",
+                (self.server_id,),
+            )}
+            self.database.room_chat.prune(self.server_id, generations)
+
+    def chat_for_viewer(self, room: Room, viewer_user_id: str):
+        # Discard any chat carried by an earlier response snapshot. Membership,
+        # generation and history are checked together under the ROOM/write lock.
+        with self._transaction() as connection:
+            record = self._load_room(connection, room.room_number)
+            if record is None:
+                self.database.room_chat.discard(self.server_id, room.room_number)
+                return []
+            self.database.room_chat.prune(self.server_id, {
+                int(row[0]): row[1] for row in connection.execute(
+                    "SELECT room_number, chat_generation FROM rooms WHERE server_id=?",
+                    (self.server_id,),
+                )
+            })
+            messages = self.database.room_chat.messages(
+                self.server_id, room.room_number, record["chat_generation"]
+            )
+            if (record["chat_generation"] != room.chat_generation or
+                    viewer_user_id not in {m["user_id"] for m in record["members"]}):
+                return []
+            return messages
+
     def list_rooms(self) -> list[Room]:
-        with self.database.transaction() as connection:
+        with self._transaction() as connection:
             records = self._load_rooms(connection)
         return [
             self._room_from_record(number, records.get(number))
@@ -89,7 +136,7 @@ class SQLiteRoomManager:
         pool = self.enabled_n64_rooms if normalized_mode == "n64" else self.enabled_link_rooms
         now_ms = self._now_ms()
         try:
-            with self.database.transaction(write=True) as connection:
+            with self._transaction(write=True) as connection:
                 auth_session_id = self._resolve_auth_session(
                     connection, user_id, auth_session_id, now_ms
                 )
@@ -116,12 +163,12 @@ class SQLiteRoomManager:
                         server_id, room_number, room_type, room_code,
                         creator_user_id, link_mode, game_started,
                         link_session_id, room_code_created_at_ms, updated_at_ms,
-                        post_game_at_ms
-                    ) VALUES (?, ?, ?, ?, ?, ?, 0, NULL, ?, ?, NULL)
+                        post_game_at_ms, chat_generation
+                    ) VALUES (?, ?, ?, ?, ?, ?, 0, NULL, ?, ?, NULL, ?)
                     """,
                     (
                         self.server_id, room_number, normalized_mode, room_code,
-                        user_id, GBRuntimeLinkMode.BATTLE.value, now_ms, now_ms,
+                        user_id, GBRuntimeLinkMode.BATTLE.value, now_ms, now_ms, secrets.token_hex(16),
                     ),
                 )
                 self._insert_member(
@@ -131,6 +178,7 @@ class SQLiteRoomManager:
                     "DELETE FROM room_termination_notices WHERE server_id = ? AND user_id = ?",
                     (self.server_id, user_id),
                 )
+                self._invalidate_chat(connection, room_number)
                 record = self._load_room(connection, room_number)
         except sqlite3.IntegrityError as error:
             raise AlreadyInRoomError("already in a ROOM") from error
@@ -145,7 +193,7 @@ class SQLiteRoomManager:
             raise ValidationError("authenticated ROOM session is required")
         now_ms = self._now_ms()
         try:
-            with self.database.transaction(write=True) as connection:
+            with self._transaction(write=True) as connection:
                 self._require_live_auth(connection, user_id, auth_session_id, now_ms)
                 target = connection.execute(
                     """
@@ -195,6 +243,7 @@ class SQLiteRoomManager:
                     "DELETE FROM room_termination_notices WHERE server_id = ? AND user_id = ?",
                     (self.server_id, user_id),
                 )
+                self._invalidate_chat(connection, room_number)
                 record = self._load_room(connection, room_number)
         except sqlite3.IntegrityError as error:
             raise AlreadyInRoomError("already in a ROOM") from error
@@ -215,7 +264,7 @@ class SQLiteRoomManager:
             row["game_started"] if row else None, bool(row["link_session_id"]) if row else False, seats)
 
     def current_room(self, user_id: str) -> Room | None:
-        with self.database.transaction() as connection:
+        with self._transaction() as connection:
             number = self._member_room_number(connection, user_id)
             record = self._load_room(connection, number) if number is not None else None
         return self._room_from_record(number, record) if number is not None else None
@@ -231,7 +280,7 @@ class SQLiteRoomManager:
     ) -> Room:
         self._validate_room_number(room_number)
         now_ms = self._now_ms()
-        with self.database.transaction(write=True) as connection:
+        with self._transaction(write=True) as connection:
             record = self._load_room(connection, room_number)
             member = self._require_member(record, user_id)
             current_mode = normalize_link_mode(record.get("link_mode"))
@@ -278,7 +327,7 @@ class SQLiteRoomManager:
 
     def heartbeat(self, user_id: str, auth_session_id: str = "") -> bool:
         now_ms = self._now_ms()
-        with self.database.transaction(write=True) as connection:
+        with self._transaction(write=True) as connection:
             number = self._member_room_number(connection, user_id)
             if number is None:
                 return False
@@ -304,17 +353,16 @@ class SQLiteRoomManager:
             raise ValidationError("message is required")
         if len(text) > 160:
             raise ValidationError("message must be 160 characters or fewer")
+        self._validate_room_number(room_number)
         now_ms = self._now_ms()
-        with self.database.transaction(write=True) as connection:
+        with self._transaction(write=True) as connection:
             self._require_member(self._load_room(connection, room_number), user_id)
-            connection.execute(
-                """
-                INSERT INTO room_chat
-                    (server_id, room_number, user_id, username_snapshot, message, created_at_ms)
-                VALUES (?, ?, ?, ?, ?, ?)
-                """,
-                (self.server_id, room_number, user_id, username, text, now_ms),
-            )
+            record = self._load_room(connection, room_number)
+            generation = record["chat_generation"]
+            entry = {"username": username, "message": text, "created_at": self._iso(now_ms)}
+            self.database.after_commit(lambda: self.database.room_chat.append(
+                self.server_id, room_number, generation, entry
+            ))
             connection.execute(
                 "UPDATE room_members SET last_seen_at_ms = ?, last_activity_at_ms = ? WHERE server_id = ? AND room_number = ? AND user_id = ?",
                 (now_ms, now_ms, self.server_id, room_number, user_id),
@@ -322,16 +370,6 @@ class SQLiteRoomManager:
             connection.execute(
                 "UPDATE rooms SET updated_at_ms = ? WHERE server_id = ? AND room_number = ?",
                 (now_ms, self.server_id, room_number),
-            )
-            connection.execute(
-                """
-                DELETE FROM room_chat WHERE message_id IN (
-                    SELECT message_id FROM room_chat
-                    WHERE server_id = ? AND room_number = ?
-                    ORDER BY message_id DESC LIMIT -1 OFFSET 32
-                )
-                """,
-                (self.server_id, room_number),
             )
             record = self._load_room(connection, room_number)
         return self._room_from_record(room_number, record)
@@ -344,7 +382,7 @@ class SQLiteRoomManager:
         return self._set_game(room_number, room.link_session_id, game_started, None)
 
     def end_game_for_link_session(self, link_session_id: str) -> Room | None:
-        with self.database.transaction() as connection:
+        with self._transaction() as connection:
             row = connection.execute(
                 "SELECT room_number FROM rooms WHERE server_id = ? AND link_session_id = ?",
                 (self.server_id, link_session_id),
@@ -353,7 +391,7 @@ class SQLiteRoomManager:
 
     def end_game_for_room(self, room_number: int) -> Room | None:
         self._validate_room_number(room_number)
-        with self.database.transaction() as connection:
+        with self._transaction() as connection:
             exists = connection.execute(
                 "SELECT 1 FROM rooms WHERE server_id = ? AND room_number = ?",
                 (self.server_id, room_number),
@@ -364,7 +402,7 @@ class SQLiteRoomManager:
 
     def leave_room(self, user_id: str, reason: str = "room_closed_by_creator", *, expected_room_code: str | None = None, close_link_game: bool = False) -> None:
         now_ms = self._now_ms()
-        with self.database.transaction(write=True) as connection:
+        with self._transaction(write=True) as connection:
             room_number = self._member_room_number(connection, user_id)
             if room_number is None:
                 return
@@ -375,6 +413,7 @@ class SQLiteRoomManager:
                     (close_link_game and room["room_type"] == "link_cable")):
                 self._close_room(connection, room, reason, "CLOSED", now_ms)
                 return
+            self._invalidate_chat(connection, room_number)
             connection.execute(
                 "DELETE FROM room_members WHERE server_id = ? AND room_number = ? AND user_id = ?",
                 (self.server_id, room_number, user_id),
@@ -405,7 +444,7 @@ class SQLiteRoomManager:
                 )
 
     def link_session_ids_for_user(self, user_id: str) -> list[str]:
-        with self.database.transaction() as connection:
+        with self._transaction() as connection:
             rows = connection.execute(
                 """
                 SELECT room.link_session_id FROM rooms AS room
@@ -421,7 +460,7 @@ class SQLiteRoomManager:
         now_ms = self._now_ms()
         cutoff = now_ms - self.stale_after_seconds * 1000
         pruned: list[str] = []
-        with self.database.transaction(write=True) as connection:
+        with self._transaction(write=True) as connection:
             rooms = self._load_rooms(connection)
             for room in rooms.values():
                 stale = [m for m in room["members"] if int(m["last_seen_at_ms"]) < cutoff]
@@ -432,6 +471,7 @@ class SQLiteRoomManager:
                 if any(m["user_id"] == room["creator_user_id"] for m in stale):
                     self._close_room(connection, room, "room_closed_by_creator", "CLOSED", now_ms)
                     continue
+                self._invalidate_chat(connection, int(room["room_number"]))
                 for member in stale:
                     connection.execute(
                         "DELETE FROM room_members WHERE server_id = ? AND room_number = ? AND user_id = ?",
@@ -456,7 +496,7 @@ class SQLiteRoomManager:
     ) -> list[dict[str, Any]]:
         current_ms = int((now or datetime.now(timezone.utc)).timestamp() * 1000)
         actions: list[dict[str, Any]] = []
-        with self.database.transaction(write=True) as connection:
+        with self._transaction(write=True) as connection:
             for room in self._load_rooms(connection).values():
                 members = room["members"]
                 if not members or room.get("link_session_id") or room.get("game_started"):
@@ -477,7 +517,7 @@ class SQLiteRoomManager:
         self, user_id: str, max_age_seconds: int = 120
     ) -> dict[str, Any] | None:
         now_ms = self._now_ms()
-        with self.database.transaction(write=True) as connection:
+        with self._transaction(write=True) as connection:
             connection.execute(
                 "DELETE FROM room_termination_notices WHERE expires_at_ms <= ?", (now_ms,)
             )
@@ -498,7 +538,7 @@ class SQLiteRoomManager:
 
     def room(self, room_number: int) -> Room:
         self._validate_room_number(room_number)
-        with self.database.transaction() as connection:
+        with self._transaction() as connection:
             record = self._load_room(connection, room_number)
         return self._room_from_record(room_number, record)
 
@@ -511,7 +551,7 @@ class SQLiteRoomManager:
     ) -> Room:
         self._validate_room_number(room_number)
         now_ms = self._now_ms()
-        with self.database.transaction(write=True) as connection:
+        with self._transaction(write=True) as connection:
             if self._load_room(connection, room_number) is None:
                 raise ValidationError("room not joined")
             connection.execute(
@@ -526,6 +566,7 @@ class SQLiteRoomManager:
                 ),
             )
             if not game_started:
+                self._invalidate_chat(connection, room_number)
                 connection.execute(
                     "UPDATE room_members SET ready = 0, ready_at_ms = NULL WHERE server_id = ? AND room_number = ?",
                     (self.server_id, room_number),
@@ -563,13 +604,6 @@ class SQLiteRoomManager:
                 (self.server_id, room_number),
             ).fetchall()
         ]
-        result["chat"] = [
-            dict(message)
-            for message in connection.execute(
-                "SELECT * FROM room_chat WHERE server_id = ? AND room_number = ? ORDER BY message_id DESC LIMIT 32",
-                (self.server_id, room_number),
-            ).fetchall()[::-1]
-        ]
         return result
 
     def _room_from_record(
@@ -592,14 +626,9 @@ class SQLiteRoomManager:
             }
             for member in record["members"][:ROOM_CAPACITY]
         ]
-        chat = [
-            {
-                "username": str(message["username_snapshot"]),
-                "message": str(message["message"]),
-                "created_at": self._iso(int(message["created_at_ms"])),
-            }
-            for message in record["chat"][-32:]
-        ]
+        chat = self.database.room_chat.messages(
+            self.server_id, room_number, record["chat_generation"]
+        )
         creator = next(
             (m for m in record["members"] if m["user_id"] == record["creator_user_id"]), None
         )
@@ -607,6 +636,7 @@ class SQLiteRoomManager:
             room_number=room_number,
             users=users,
             chat=chat,
+            chat_generation=record["chat_generation"],
             link_session_id=record.get("link_session_id"),
             link_mode=normalize_link_mode(record.get("link_mode")),
             game_started=(
@@ -662,6 +692,7 @@ class SQLiteRoomManager:
                     now_ms + self.code_reuse_cooldown_seconds * 1000,
                 ),
             )
+        self._invalidate_chat(connection, int(room["room_number"]))
         connection.execute(
             "DELETE FROM rooms WHERE server_id = ? AND room_number = ?",
             (self.server_id, room["room_number"]),
