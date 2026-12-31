@@ -30,16 +30,16 @@ class LeagueStorage:
         self.backups_dir.mkdir(parents=True, exist_ok=True)
 
     @contextmanager
-    def exclusive_lock(self, name: str):
+    def exclusive_lock(self, name: str, *, blocking: bool = True):
         path = self.data_dir / f"{name}.lock"
         path.parent.mkdir(parents=True, exist_ok=True)
         with path.open("a+b") as handle:
             wait_started = time.perf_counter()
             if os.name == "nt":
                 handle.seek(0)
-                msvcrt.locking(handle.fileno(), msvcrt.LK_LOCK, 1)
+                msvcrt.locking(handle.fileno(), msvcrt.LK_LOCK if blocking else msvcrt.LK_NBLCK, 1)
             else:
-                fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+                fcntl.flock(handle.fileno(), fcntl.LOCK_EX | (0 if blocking else fcntl.LOCK_NB))
             self._record("file_lock_wait", name, wait_started)
             hold_started = time.perf_counter()
             try:

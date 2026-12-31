@@ -4,7 +4,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import re
 from typing import Any
 
@@ -77,6 +77,7 @@ class Room:
     room_code_created_at: str | None = None
     creator_user_id: str | None = None
     creator_username: str | None = None
+    chat_generation: str = field(default="", repr=False, compare=False)
 
     @property
     def room_type(self) -> str:

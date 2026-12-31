@@ -141,7 +141,7 @@ class AuthorityDatabaseTests(unittest.TestCase):
                 ("user-b", "user-b", "user-b", None, "hash", "active", 0, 1, 1),
             )
             connection.execute(
-                "INSERT INTO rooms VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO rooms (server_id, room_number, room_type, room_code, creator_user_id, link_mode, game_started, link_session_id, room_code_created_at_ms, updated_at_ms, post_game_at_ms, chat_generation) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'test-epoch')",
                 ("primary", 1, "link_cable", "ABC123", "owner", "trade", 0, None, 1, 1, None),
             )
             connection.execute(
@@ -164,7 +164,7 @@ class AuthorityDatabaseTests(unittest.TestCase):
             )
             for room_number, room_type in ((64, "link_cable"), (65, "n64"), (128, "n64")):
                 connection.execute(
-                    "INSERT INTO rooms VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    "INSERT INTO rooms (server_id, room_number, room_type, room_code, creator_user_id, link_mode, game_started, link_session_id, room_code_created_at_ms, updated_at_ms, post_game_at_ms, chat_generation) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'test-epoch')",
                     (
                         "primary", room_number, room_type, None, "owner", "battle",
                         0, None, 1, 1, None,
@@ -173,7 +173,7 @@ class AuthorityDatabaseTests(unittest.TestCase):
             for room_number, room_type in ((0, "link_cable"), (65, "link_cable"), (129, "n64")):
                 with self.assertRaises(sqlite3.IntegrityError):
                     connection.execute(
-                        "INSERT INTO rooms VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        "INSERT INTO rooms (server_id, room_number, room_type, room_code, creator_user_id, link_mode, game_started, link_session_id, room_code_created_at_ms, updated_at_ms, post_game_at_ms, chat_generation) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'test-epoch')",
                         (
                             "primary", room_number, room_type, None, "owner", "battle",
                             0, None, 1, 1, None,
